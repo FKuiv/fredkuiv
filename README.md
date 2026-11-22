@@ -2,7 +2,7 @@
 
 ## Portfolio design reference
 
-The agreed introduction, scroll transitions, and work timeline layout are documented in [the portfolio concept](docs/design/portfolio-concept/README.md), alongside interactive HTML previews.
+The agreed introduction, scroll transitions, work timeline, journal treatment, Factory Pop light/dark palette, and typography are documented in [the portfolio concept](docs/design/portfolio-concept/README.md). Open the [current interactive reference](docs/design/portfolio-concept/pop-art-journey.html) to explore the journey and compare themes.
 
 ```sh
 npm create astro@latest -- --template minimal
