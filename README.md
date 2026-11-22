@@ -1,5 +1,9 @@
 # Astro Starter Kit: Minimal
 
+## Portfolio design reference
+
+The agreed introduction, scroll transitions, and work timeline layout are documented in [the portfolio concept](docs/design/portfolio-concept/README.md), alongside interactive HTML previews.
+
 ```sh
 npm create astro@latest -- --template minimal
 ```
