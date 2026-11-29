@@ -9,7 +9,7 @@ import '../styles/global.css';
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" href="/favicon.ico" />
-    <title>Fred Kuiv</title>
+    <title>Fred Kuiv — City in Superposition</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -18,90 +18,75 @@ import '../styles/global.css';
     />
   </head>
   <body>
-    <canvas id="stage-canvas" aria-label="Interactive 1984 cartoon room"></canvas>
+    <canvas id="stage-canvas" aria-label="Interactive 3D City in Superposition"></canvas>
 
-    <!-- Intro Overlay -->
-    <div id="intro-overlay" role="status" aria-live="polite">
-      <h1 id="intro-title" class="font-display">Assembling the info.</h1>
-      <div id="intro-sub" class="font-cond">FRED KUIV</div>
-    </div>
-
-    <!-- Clean Object Tags -->
-    <div id="spatial-layer">
-      <div id="tag-about" class="spatial-tag">
-        <div class="spatial-pill">
-          <span class="spatial-dot-badge"></span>
-          <span class="tag-label">ABOUT</span>
-          <span>↗</span>
-        </div>
-        <div class="spatial-stem"></div>
-        <div class="spatial-pin"></div>
+    <!-- Top-Left Minimal Brand -->
+    <header class="hud-brand" aria-label="Site identity">
+      <div class="brand-name font-display">
+        <span>FRED KUIV</span>
+        <span class="brand-rule" aria-hidden="true"></span>
       </div>
-
-      <div id="tag-blog" class="spatial-tag">
-        <div class="spatial-pill">
-          <span class="spatial-dot-badge"></span>
-          <span class="tag-label">BLOG</span>
-          <span>↗</span>
-        </div>
-        <div class="spatial-stem"></div>
-        <div class="spatial-pin"></div>
-      </div>
-
-      <div id="tag-work" class="spatial-tag">
-        <div class="spatial-pill">
-          <span class="spatial-dot-badge"></span>
-          <span class="tag-label">WORK</span>
-          <span>↗</span>
-        </div>
-        <div class="spatial-stem"></div>
-        <div class="spatial-pin"></div>
-      </div>
-
-      <div id="tag-contact" class="spatial-tag">
-        <div class="spatial-pill">
-          <span class="spatial-dot-badge"></span>
-          <span class="tag-label">CONTACT</span>
-          <span>↗</span>
-        </div>
-        <div class="spatial-stem"></div>
-        <div class="spatial-pin"></div>
-      </div>
-    </div>
-
-    <!-- Subtle Return Pill when zoomed in -->
-    <button id="reset-view-btn">↩ BACK TO ROOM</button>
-
-    <!-- Top-Left Brand -->
-    <button id="brand-btn" class="hud-brand" title="Back to room">
-      <span>FRED KUIV</span><span class="star">*</span>
-    </button>
+      <div class="brand-sub font-display">CITY IN SUPERPOSITION</div>
+    </header>
 
     <!-- Top-Right Navigation -->
     <nav class="hud-nav" aria-label="Primary navigation">
-      <button data-section="about">ABOUT</button>
-      <button data-section="blog">BLOG</button>
-      <button data-section="work">WORK</button>
-      <button data-section="contact">CONTACT</button>
+      <button type="button" data-section="cv">CV</button>
+      <button type="button" data-section="hobbies">HOBBIES</button>
+      <button type="button" data-section="blog">BLOG</button>
+      <button type="button" data-section="links">LINKS</button>
     </nav>
 
-    <!-- Bottom-Right Rain Audio Toggle -->
-    <div class="hud-right-bar">
-      <button id="rain-btn" class="hud-pill">RAIN: OFF</button>
-    </div>
-
-    <!-- Factory Pop Content Drawer -->
-    <aside id="content-drawer" class="closed" aria-label="Section content">
-      <div class="drawer-header">
-        <span id="drawer-kicker" class="drawer-kicker">ABOUT</span>
-        <button id="drawer-close" class="drawer-close">CLOSE [ESC]</button>
-      </div>
-      <div id="drawer-body" class="drawer-body"></div>
+    <!-- Left Margin Vertical Zone Markers -->
+    <aside class="zone-rail" aria-hidden="true">
+      <span class="zone-label font-cond">THE CITY // WHAT I BUILD</span>
+      <span class="zone-divider"></span>
+      <span class="zone-label muted font-cond">THE SWARM // WHAT BUILDS ME</span>
     </aside>
 
+    <!-- Right Margin Camera / Depth Rail -->
+    <aside class="depth-rail" aria-label="Camera vantage selector">
+      <button type="button" data-camera="sideview" class="depth-btn active font-cond">
+        SIDEVIEW
+      </button>
+      <span class="depth-line" aria-hidden="true"></span>
+      <button type="button" data-camera="isometric" class="depth-btn font-cond">
+        ISOMETRIC
+      </button>
+      <span class="depth-line" aria-hidden="true"></span>
+      <button type="button" data-camera="rooftop" class="depth-btn font-cond">
+        ROOFTOP
+      </button>
+    </aside>
+
+    <!-- Subtle Collapse Feedback Toast -->
+    <div id="collapse-toast" class="collapse-toast font-cond" role="status" aria-live="polite"></div>
+
+    <!-- Bottom Center Time Scrubber -->
+    <footer class="time-hud" aria-label="Timeline scrubber">
+      <div class="time-header font-cond">
+        <span class="time-kicker">TIME SCRUBBER</span>
+        <span id="year-badge" class="time-badge">2026 [NOW]</span>
+      </div>
+      <div class="time-track-row">
+        <span class="time-tick font-cond">2018</span>
+        <input
+          id="time-slider"
+          type="range"
+          min="2018"
+          max="2028"
+          step="0.05"
+          value="2026"
+          aria-label="Scrub through timeline from 2018 to future"
+        />
+        <span class="time-tick font-cond">FUTURE</span>
+      </div>
+      <div class="orbit-hint font-cond">DRAG TO SPIN 360° · SCROLL TO ZOOM · CLICK PINK HOUSES</div>
+    </footer>
+
     <script>
-      import { bootRoom1984 } from '../scenes/controller';
-      bootRoom1984();
+      import { bootCityInSuperposition } from '../scenes/city/controller';
+      bootCityInSuperposition();
     </script>
   </body>
 </html>
