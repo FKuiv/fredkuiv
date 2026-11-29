@@ -266,6 +266,161 @@ body {
   letter-spacing: 0.14em;
 }
 
+/* Circular Target Reticle over Hovered/Selected Idea Cell */
+.cell-reticle {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  border: 1.5px solid var(--paper);
+  box-shadow: 0 0 18px rgba(255, 227, 71, 0.35);
+  z-index: 16;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.cell-reticle.visible {
+  opacity: 1;
+}
+
+.reticle-tick {
+  position: absolute;
+  background: var(--paper);
+}
+
+.reticle-tick.top,
+.reticle-tick.bottom {
+  left: 50%;
+  width: 1.5px;
+  height: 11px;
+  transform: translateX(-50%);
+}
+.reticle-tick.top { top: -11px; }
+.reticle-tick.bottom { bottom: -11px; }
+
+.reticle-tick.left,
+.reticle-tick.right {
+  top: 50%;
+  height: 1.5px;
+  width: 11px;
+  transform: translateY(-50%);
+}
+.reticle-tick.left { left: -11px; }
+.reticle-tick.right { right: -11px; }
+
+/* Floating Warm Paper Preview Card for Selected Idea Cell */
+.cell-card {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 286px;
+  z-index: 24;
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: 6px 6px 0 var(--cobalt);
+  padding: 13px 15px 14px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+.cell-card.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.cell-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.cell-card-meta {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted-light);
+}
+
+.cell-card-close {
+  appearance: none;
+  background: transparent;
+  border: none;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+}
+
+.cell-card-close:hover {
+  color: var(--pink);
+}
+
+.cell-card-title {
+  margin: 0 0 5px;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.12;
+  color: var(--ink);
+  letter-spacing: 0.04em;
+}
+
+.cell-card-fed {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--cobalt);
+  margin-bottom: 8px;
+}
+
+.cell-card-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.42;
+  color: var(--ink);
+  opacity: 0.88;
+}
+
+/* Bottom-Left Swarm Category Filter Pills */
+.swarm-filters {
+  position: fixed;
+  bottom: 24px;
+  left: 32px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  user-select: none;
+}
+
+.filter-pill {
+  appearance: none;
+  background: rgba(25, 23, 25, 0.78);
+  color: rgba(255, 248, 233, 0.72);
+  border: 1px solid rgba(255, 248, 233, 0.25);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.filter-pill:hover {
+  color: var(--paper);
+  border-color: rgba(255, 248, 233, 0.55);
+}
+
+.filter-pill.active {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--paper);
+}
+
 #time-slider {
   -webkit-appearance: none;
   appearance: none;

@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import {
   PALETTE,
   createArchitecturalMaterial,
-  createGlowLineMaterial,
   createGlowMaterial,
   createInkEdgeMaterial,
 } from './materials';
@@ -19,8 +18,10 @@ import {
   createUnderConstructionTower,
   updateModularAssembly,
 } from './architecturalKit';
+import { type IdeaSwarmHandle, buildIdeaSwarm } from './ideaSwarm';
+import type { InputCategory } from '../../data/swarmInputs';
 
-export type CameraPreset = 'sideview' | 'isometric' | 'rooftop';
+export type CameraPreset = 'sideview' | 'isometric' | 'rooftop' | 'swarm';
 
 export interface CameraPose {
   position: THREE.Vector3;
@@ -28,18 +29,23 @@ export interface CameraPose {
 }
 
 export const CAMERA_POSES: Record<CameraPreset, CameraPose> = {
-  // Slight architectural angle so both lit Warm Cream fronts & Cobalt shadow sides read crisply
+  // Balanced hero sideview framing both the upper city AND the lower glowing cell swarm
   sideview: {
-    position: new THREE.Vector3(7.2, 5.2, 33.8),
-    target: new THREE.Vector3(0.4, 1.5, 0),
+    position: new THREE.Vector3(6.2, 3.2, 36.5),
+    target: new THREE.Vector3(0.4, 0.3, 0),
   },
   isometric: {
     position: new THREE.Vector3(21.5, 16.8, 25.0),
-    target: new THREE.Vector3(0.6, 2.0, 0),
+    target: new THREE.Vector3(0.6, 1.8, 0),
   },
   rooftop: {
     position: new THREE.Vector3(11.8, 8.2, 15.2),
     target: new THREE.Vector3(3.2, 3.2, 0.5),
+  },
+  // Underside focus: frames Voronoi canopy across top 25% & luminous idea cells front-and-center
+  swarm: {
+    position: new THREE.Vector3(0.6, -3.5, 18.8),
+    target: new THREE.Vector3(0.2, -3.1, 0),
   },
 };
 
@@ -53,7 +59,15 @@ export interface CitySceneHandle {
   scene: THREE.Scene;
   cityRoot: THREE.Group;
   superpositionHouses: SuperpositionHouseHandle[];
-  update: (elapsed: number, dt: number, year: number) => void;
+  swarm: IdeaSwarmHandle;
+  update: (
+    elapsed: number,
+    dt: number,
+    year: number,
+    activeFilter: InputCategory | 'ALL',
+    selectedCellId: string | null,
+    hoveredCellId: string | null,
+  ) => void;
   setDimmed: (dim: boolean) => void;
 }
 
@@ -417,56 +431,22 @@ export function buildCityScene(): CitySceneHandle {
   cityRoot.add(houseB.group);
   superpositionHouses.push(houseB);
 
-  // --- 5. SUBTLE RISING NANOBOT DUST BELOW SLAB (Expanded in Milestone 2) ---
-  const dustCount = 260;
-  const dustPositions = new Float32Array(dustCount * 3);
-  const dustColors = new Float32Array(dustCount * 3);
-  const dustSpeeds = new Float32Array(dustCount);
-  const colorChoices = [
-    new THREE.Color(PALETTE.cobalt),
-    new THREE.Color(PALETTE.pink),
-    new THREE.Color(PALETTE.yellow),
-    new THREE.Color(PALETTE.paper),
-  ];
-
-  for (let i = 0; i < dustCount; i++) {
-    dustPositions[i * 3] = (Math.random() - 0.5) * 17.0;
-    dustPositions[i * 3 + 1] = -0.6 - Math.random() * 5.2;
-    dustPositions[i * 3 + 2] = (Math.random() - 0.5) * 9.0;
-    dustSpeeds[i] = 0.22 + Math.random() * 0.48;
-    const c = colorChoices[i % colorChoices.length];
-    dustColors[i * 3] = c.r;
-    dustColors[i * 3 + 1] = c.g;
-    dustColors[i * 3 + 2] = c.b;
-  }
-
-  const dustGeom = new THREE.BufferGeometry();
-  dustGeom.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
-  dustGeom.setAttribute('color', new THREE.BufferAttribute(dustColors, 3));
-  const dustMat = new THREE.PointsMaterial({
-    size: 0.11,
-    vertexColors: true,
-    transparent: true,
-    opacity: 0.78,
-    sizeAttenuation: true,
-  });
-  cityRoot.add(new THREE.Points(dustGeom, dustMat));
-
-  // Subtle underside cellular wireframe hint (expanded in Milestone 2)
-  const underLinePts: number[] = [];
-  for (let x = -7.6; x <= 7.6; x += 1.9) {
-    underLinePts.push(x, -0.36, 4.8, x * 0.72, -1.25, 2.4);
-    underLinePts.push(x * 0.72, -1.25, 2.4, x * 0.45, -1.65, 0);
-  }
-  const underGeom = new THREE.BufferGeometry();
-  underGeom.setAttribute('position', new THREE.Float32BufferAttribute(underLinePts, 3));
-  cityRoot.add(new THREE.LineSegments(underGeom, createGlowLineMaterial(PALETTE.cobalt, 1.1, 0.32)));
+  // --- 5. CURVED GLOWING VORONOI UNDERSIDE & BIOLOGICAL IDEA-CELL SWARM ---
+  const swarm = buildIdeaSwarm(slabW, slabD);
+  cityRoot.add(swarm.group);
 
   // --- UPDATE LOOP ---
   let dimTarget = 0;
   let dimCurrent = 0;
 
-  function update(elapsed: number, dt: number, year: number) {
+  function update(
+    elapsed: number,
+    dt: number,
+    year: number,
+    activeFilter: InputCategory | 'ALL',
+    selectedCellId: string | null,
+    hoveredCellId: string | null,
+  ) {
     dimCurrent += (dimTarget - dimCurrent) * Math.min(1, dt * 6);
     archMat.uniforms.uDimFactor.value = dimCurrent;
 
@@ -506,14 +486,8 @@ export function buildCityScene(): CitySceneHandle {
       }
     }
 
-    // Animate rising nanobot dust particles
-    const posAttr = dustGeom.getAttribute('position') as THREE.BufferAttribute;
-    for (let i = 0; i < dustCount; i++) {
-      let y = posAttr.getY(i) + dustSpeeds[i] * dt;
-      if (y > -0.35) y = -5.6;
-      posAttr.setY(i, y);
-    }
-    posAttr.needsUpdate = true;
+    // Update living idea cell swarm & rising beams
+    swarm.update(elapsed, dt, year, activeFilter, selectedCellId, hoveredCellId);
   }
 
   function setDimmed(dim: boolean) {
@@ -524,6 +498,7 @@ export function buildCityScene(): CitySceneHandle {
     scene,
     cityRoot,
     superpositionHouses,
+    swarm,
     update,
     setDimmed,
   };

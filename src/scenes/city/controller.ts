@@ -9,6 +9,7 @@ import {
   type CameraPreset,
   buildCityScene,
 } from './cityScene';
+import type { InputCategory } from '../../data/swarmInputs';
 
 export function bootCityInSuperposition(): void {
   const canvas = document.getElementById('stage-canvas') as HTMLCanvasElement | null;
@@ -41,9 +42,9 @@ export function bootCityInSuperposition(): void {
   controls.enablePan = false;
   controls.enableZoom = true;
   controls.minDistance = 12;
-  controls.maxDistance = 56;
+  controls.maxDistance = 58;
   controls.minPolarAngle = 0.25;
-  controls.maxPolarAngle = Math.PI * 0.68;
+  controls.maxPolarAngle = Math.PI * 0.78;
   controls.target.copy(CAMERA_POSES.sideview.target);
   controls.update();
 
@@ -55,8 +56,8 @@ export function bootCityInSuperposition(): void {
   composer.addPass(new RenderPass(city.scene, camera));
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(window.innerWidth, window.innerHeight),
-    0.32,
-    0.38,
+    0.34,
+    0.42,
     1.05,
   );
   composer.addPass(bloomPass);
@@ -64,6 +65,10 @@ export function bootCityInSuperposition(): void {
 
   // --- Interactive State ---
   let year = 2026;
+  let activeFilter: InputCategory | 'ALL' = 'ALL';
+  let selectedCellId: string | null = null;
+  let hoveredCellId: string | null = null;
+
   let isTransitioning = false;
   let transitionTargetPos = CAMERA_POSES.sideview.position.clone();
   let transitionTargetLook = CAMERA_POSES.sideview.target.clone();
@@ -73,16 +78,24 @@ export function bootCityInSuperposition(): void {
   let pointerDownX = 0;
   let pointerDownY = 0;
 
-  // Hand immediate control back to the user the instant they drag or zoom!
   controls.addEventListener('start', () => {
     isTransitioning = false;
   });
 
-  // --- HUD Bindings ---
+  // --- HUD Elements ---
   const depthBtns = document.querySelectorAll<HTMLButtonElement>('[data-camera]');
+  const filterBtns = document.querySelectorAll<HTMLButtonElement>('[data-filter]');
   const timeSlider = document.getElementById('time-slider') as HTMLInputElement | null;
   const yearBadge = document.getElementById('year-badge');
   const collapseToast = document.getElementById('collapse-toast');
+
+  const cellReticle = document.getElementById('cell-reticle');
+  const cellCard = document.getElementById('cell-card');
+  const cellCardMeta = document.getElementById('cell-card-meta');
+  const cellCardTitle = document.getElementById('cell-card-title');
+  const cellCardFed = document.getElementById('cell-card-fed');
+  const cellCardNote = document.getElementById('cell-card-note');
+  const cellCardClose = document.getElementById('cell-card-close');
 
   function setCameraPreset(preset: CameraPreset) {
     transitionTargetPos = CAMERA_POSES[preset].position.clone();
@@ -91,12 +104,49 @@ export function bootCityInSuperposition(): void {
     depthBtns.forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.camera === preset);
     });
+    // Auto-select featured book cell when entering SWARM view so the reticle & card shine immediately!
+    if (preset === 'swarm' && !selectedCellId) {
+      selectCell('engines-of-creation');
+    }
   }
+
+  function selectCell(id: string | null) {
+    selectedCellId = id;
+    if (!id || !cellCard) {
+      cellCard?.classList.remove('visible');
+      cellReticle?.classList.remove('visible');
+      return;
+    }
+    const found = city.swarm.cells.find((c) => c.data.id === id);
+    if (!found) return;
+
+    if (cellCardMeta) cellCardMeta.textContent = `${found.data.category} · ${found.data.year}`;
+    if (cellCardTitle) cellCardTitle.textContent = found.data.title;
+    if (cellCardFed) cellCardFed.textContent = `→ FED INTO: ${found.data.fedInto}`;
+    if (cellCardNote) cellCardNote.textContent = found.data.note;
+    cellCard.classList.add('visible');
+    cellReticle?.classList.add('visible');
+  }
+
+  cellCardClose?.addEventListener('click', () => selectCell(null));
 
   depthBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       const p = btn.dataset.camera as CameraPreset | undefined;
       if (p && p in CAMERA_POSES) setCameraPreset(p);
+    });
+  });
+
+  filterBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const f = (btn.dataset.filter ?? 'ALL') as InputCategory | 'ALL';
+      activeFilter = f;
+      filterBtns.forEach((b) => b.classList.toggle('active', b === btn));
+      // Clear selection if filtered out
+      if (selectedCellId && activeFilter !== 'ALL') {
+        const cur = city.swarm.cells.find((c) => c.data.id === selectedCellId);
+        if (cur && cur.data.category !== activeFilter) selectCell(null);
+      }
     });
   });
 
@@ -111,7 +161,10 @@ export function bootCityInSuperposition(): void {
     });
   }
 
-  // Hover cursor & click-vs-drag check on Quantum Superposition Houses
+  // Raycasting for both Superposition Houses & Biological Idea Cells
+  const cellHitMeshes = city.swarm.cells.map((c) => c.hitMesh);
+  const houseHitMeshes = city.superpositionHouses.flatMap((h) => [h.ghostA, h.ghostB]);
+
   canvas.addEventListener('pointerdown', (e) => {
     pointerDownX = e.clientX;
     pointerDownY = e.clientY;
@@ -123,17 +176,34 @@ export function bootCityInSuperposition(): void {
       -(e.clientY / window.innerHeight) * 2 + 1,
     );
     raycaster.setFromCamera(pointerNdc, camera);
-    const houseMeshes = city.superpositionHouses.flatMap((h) => [h.ghostA, h.ghostB]);
-    const hits = raycaster.intersectObjects(houseMeshes, false);
-    canvas.style.cursor = hits.length > 0 ? 'pointer' : 'grab';
+
+    const cellHits = raycaster.intersectObjects(cellHitMeshes, false);
+    if (cellHits.length > 0) {
+      hoveredCellId = (cellHits[0].object.userData.cellId as string) ?? null;
+      canvas.style.cursor = 'pointer';
+      return;
+    }
+    hoveredCellId = null;
+
+    const houseHits = raycaster.intersectObjects(houseHitMeshes, false);
+    canvas.style.cursor = houseHits.length > 0 ? 'pointer' : 'grab';
   });
 
   canvas.addEventListener('click', (e) => {
-    // Ignore orbit drags
     const moved = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
     if (moved > 6) return;
 
     raycaster.setFromCamera(pointerNdc, camera);
+
+    // 1. Check Idea Cells first
+    const cellHits = raycaster.intersectObjects(cellHitMeshes, false);
+    if (cellHits.length > 0) {
+      const id = cellHits[0].object.userData.cellId as string;
+      selectCell(selectedCellId === id ? null : id);
+      return;
+    }
+
+    // 2. Check Quantum Superposition Houses
     for (const h of city.superpositionHouses) {
       const hits = raycaster.intersectObjects([h.ghostA, h.ghostB], false);
       if (hits.length > 0) {
@@ -145,9 +215,12 @@ export function bootCityInSuperposition(): void {
           collapseToast.classList.add('visible');
           window.setTimeout(() => collapseToast.classList.remove('visible'), 2200);
         }
-        break;
+        return;
       }
     }
+
+    // 3. Clicking empty void closes cell card
+    if (selectedCellId) selectCell(null);
   });
 
   window.addEventListener('resize', () => {
@@ -161,6 +234,7 @@ export function bootCityInSuperposition(): void {
 
   (window as unknown as Record<string, unknown>).__city = {
     setCameraPreset,
+    selectCell,
     setYear: (y: number) => {
       year = y;
       if (timeSlider) {
@@ -169,6 +243,35 @@ export function bootCityInSuperposition(): void {
       }
     },
   };
+
+  // --- Screen-Space Projection Helper for Reticle & Floating Card ---
+  const projVec = new THREE.Vector3();
+  function updateCellOverlay() {
+    const activeId = selectedCellId ?? hoveredCellId;
+    if (!activeId || !cellReticle) {
+      cellReticle?.classList.remove('visible');
+      return;
+    }
+    const found = city.swarm.cells.find((c) => c.data.id === activeId);
+    if (!found) return;
+
+    found.group.getWorldPosition(projVec);
+    projVec.project(camera);
+
+    const sx = (projVec.x * 0.5 + 0.5) * window.innerWidth;
+    const sy = (-projVec.y * 0.5 + 0.5) * window.innerHeight;
+
+    cellReticle.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%)`;
+    cellReticle.classList.add('visible');
+
+    if (selectedCellId && cellCard) {
+      // Place Warm Paper card cleanly to the right of the reticle (or left if near right edge)
+      const placeLeft = sx > window.innerWidth * 0.62;
+      const cx = placeLeft ? Math.max(24, sx - 332) : Math.min(window.innerWidth - 310, sx + 56);
+      const cy = THREE.MathUtils.clamp(sy - 64, 96, window.innerHeight - 230);
+      cellCard.style.transform = `translate(${cx}px, ${cy}px)`;
+    }
+  }
 
   // --- Animation Loop ---
   const clock = new THREE.Clock();
@@ -191,8 +294,9 @@ export function bootCityInSuperposition(): void {
     }
 
     controls.update();
-    city.update(elapsed, dt, year);
+    city.update(elapsed, dt, year, activeFilter, selectedCellId, hoveredCellId);
     composer.render();
+    updateCellOverlay();
   }
 
   animate();

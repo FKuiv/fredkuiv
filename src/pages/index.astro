@@ -57,7 +57,39 @@ import '../styles/global.css';
       <button type="button" data-camera="rooftop" class="depth-btn font-cond">
         ROOFTOP
       </button>
+      <span class="depth-line" aria-hidden="true"></span>
+      <button type="button" data-camera="swarm" class="depth-btn font-cond">
+        SWARM
+      </button>
     </aside>
+
+    <!-- Target Reticle Overlay for Hovered/Selected Idea Cell -->
+    <div id="cell-reticle" class="cell-reticle" aria-hidden="true">
+      <span class="reticle-tick top"></span>
+      <span class="reticle-tick bottom"></span>
+      <span class="reticle-tick left"></span>
+      <span class="reticle-tick right"></span>
+    </div>
+
+    <!-- Floating Warm Paper Card for Selected Idea Cell -->
+    <article id="cell-card" class="cell-card" aria-label="Selected idea input">
+      <div class="cell-card-head">
+        <span id="cell-card-meta" class="cell-card-meta font-cond">BOOK · 2025</span>
+        <button id="cell-card-close" type="button" class="cell-card-close font-cond" aria-label="Close card">×</button>
+      </div>
+      <h2 id="cell-card-title" class="cell-card-title font-cond">ENGINES OF CREATION</h2>
+      <div id="cell-card-fed" class="cell-card-fed font-cond">→ FED INTO: NANOTECH &amp; CV SPIRE</div>
+      <p id="cell-card-note" class="cell-card-note"></p>
+    </article>
+
+    <!-- Bottom-Left Swarm Category Filter Pills -->
+    <div class="swarm-filters" role="group" aria-label="Filter idea swarm">
+      <button type="button" data-filter="ALL" class="filter-pill active font-cond">ALL</button>
+      <button type="button" data-filter="BOOK" class="filter-pill font-cond">BOOKS</button>
+      <button type="button" data-filter="YOUTUBE" class="filter-pill font-cond">YOUTUBE</button>
+      <button type="button" data-filter="ARTICLE" class="filter-pill font-cond">ARTICLES</button>
+      <button type="button" data-filter="HOBBY" class="filter-pill font-cond">HOBBIES</button>
+    </div>
 
     <!-- Subtle Collapse Feedback Toast -->
     <div id="collapse-toast" class="collapse-toast font-cond" role="status" aria-live="polite"></div>
