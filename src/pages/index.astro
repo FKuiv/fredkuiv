@@ -82,6 +82,30 @@ import '../styles/global.css';
       <p id="cell-card-note" class="cell-card-note"></p>
     </article>
 
+    <!-- Live Dotted Yellow Leader Line from Highlighted 3D Tower to Drawer -->
+    <svg id="leader-svg" class="leader-svg" aria-hidden="true">
+      <line
+        id="leader-line"
+        x1="0"
+        y1="0"
+        x2="0"
+        y2="0"
+        stroke="#FFE347"
+        stroke-width="2"
+        stroke-dasharray="4 5"
+      />
+      <circle id="leader-dot" cx="0" cy="0" r="4.5" fill="#FFE347" stroke="#191719" stroke-width="1.5" />
+    </svg>
+
+    <!-- Warm Paper Editorial Drawer (Reference 01-drawer-cv-blog.jpg) -->
+    <aside id="editorial-drawer" class="editorial-drawer" aria-label="Portfolio content drawer">
+      <div class="ed-header">
+        <span id="drawer-kicker" class="ed-kicker font-cond">OUT // CV &amp; WORK</span>
+        <button id="drawer-close" type="button" class="ed-close font-cond">CLOSE [ESC]</button>
+      </div>
+      <div id="drawer-body" class="ed-body"></div>
+    </aside>
+
     <!-- Bottom-Left Swarm Category Filter Pills -->
     <div class="swarm-filters" role="group" aria-label="Filter idea swarm">
       <button type="button" data-filter="ALL" class="filter-pill active font-cond">ALL</button>

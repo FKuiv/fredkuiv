@@ -21,7 +21,8 @@ import {
 import { type IdeaSwarmHandle, buildIdeaSwarm } from './ideaSwarm';
 import type { InputCategory } from '../../data/swarmInputs';
 
-export type CameraPreset = 'sideview' | 'isometric' | 'rooftop' | 'swarm';
+export type CameraPreset = 'sideview' | 'isometric' | 'rooftop' | 'swarm' | 'drawer';
+export type TowerFocusId = 'cv-tower' | 'site-tower' | 'blog-tower';
 
 export interface CameraPose {
   position: THREE.Vector3;
@@ -47,6 +48,11 @@ export const CAMERA_POSES: Record<CameraPreset, CameraPose> = {
     position: new THREE.Vector3(0.6, -3.5, 18.8),
     target: new THREE.Vector3(0.2, -3.1, 0),
   },
+  // Drawer-open isometric focus: shifts the city cleanly to the left 50% of the screen
+  drawer: {
+    position: new THREE.Vector3(16.5, 11.4, 24.5),
+    target: new THREE.Vector3(5.8, 2.2, 0.2),
+  },
 };
 
 interface ModularBuildingEntry {
@@ -60,6 +66,7 @@ export interface CitySceneHandle {
   cityRoot: THREE.Group;
   superpositionHouses: SuperpositionHouseHandle[];
   swarm: IdeaSwarmHandle;
+  getTowerAnchor: (id: TowerFocusId) => THREE.Vector3;
   update: (
     elapsed: number,
     dt: number,
@@ -68,8 +75,9 @@ export interface CitySceneHandle {
     selectedCellId: string | null,
     hoveredCellId: string | null,
     cameraQuaternion: THREE.Quaternion,
+    drawerOpen: boolean,
+    focusedTower: TowerFocusId | null,
   ) => void;
-  setDimmed: (dim: boolean) => void;
 }
 
 export function buildCityScene(): CitySceneHandle {
@@ -79,8 +87,11 @@ export function buildCityScene(): CitySceneHandle {
   const cityRoot = new THREE.Group();
   scene.add(cityRoot);
 
-  // Shared 2-tone architectural cel material (front/top Warm Cream, side Cobalt shadow)
-  const archMat = createArchitecturalMaterial();
+  // Per-district architectural cel materials for selective dimming & causality highlighting
+  const matCV = createArchitecturalMaterial();
+  const matSite = createArchitecturalMaterial();
+  const matBlog = createArchitecturalMaterial();
+  const matBg = createArchitecturalMaterial();
   const inkMat = createInkEdgeMaterial();
 
   // --- 1. FLOATING CITY PLATFORM SLAB (Split Cobalt Left / Warm Cream Right) ---
@@ -199,7 +210,7 @@ export function buildCityScene(): CitySceneHandle {
       storyHeight: 0.62,
       tiers: 1,
       windowStyle: 'grid',
-      material: archMat,
+      material: matCV,
       inkMaterial: inkMat,
     }),
     -7.0,
@@ -218,7 +229,7 @@ export function buildCityScene(): CitySceneHandle {
       tiers: 3,
       windowStyle: 'ribbons',
       antenna: true,
-      material: archMat,
+      material: matCV,
       inkMaterial: inkMat,
     }),
     -5.4,
@@ -227,7 +238,7 @@ export function buildCityScene(): CitySceneHandle {
     2022,
   );
 
-  // Left-mid bold tower
+  // Left-mid bold tower (CV Spire Hero)
   registerModular(
     createFinishedTower({
       width: 1.75,
@@ -237,7 +248,7 @@ export function buildCityScene(): CitySceneHandle {
       tiers: 2,
       windowStyle: 'ribbons',
       antenna: true,
-      material: archMat,
+      material: matCV,
       inkMaterial: inkMat,
     }),
     -3.55,
@@ -255,7 +266,7 @@ export function buildCityScene(): CitySceneHandle {
       storyHeight: 0.62,
       tiers: 1,
       windowStyle: 'grid',
-      material: archMat,
+      material: matCV,
       inkMaterial: inkMat,
     }),
     -5.15,
@@ -273,7 +284,7 @@ export function buildCityScene(): CitySceneHandle {
       storyHeight: 0.6,
       tiers: 2,
       windowStyle: 'ribbons',
-      material: archMat,
+      material: matBg,
       inkMaterial: inkMat,
     }),
     -1.6,
@@ -290,7 +301,7 @@ export function buildCityScene(): CitySceneHandle {
       storyHeight: 0.58,
       tiers: 2,
       windowStyle: 'grid',
-      material: archMat,
+      material: matBg,
       inkMaterial: inkMat,
     }),
     3.1,
@@ -299,7 +310,7 @@ export function buildCityScene(): CitySceneHandle {
     2023.5,
   );
 
-  // Right-wing finished tower (Blog / Exchange)
+  // Right-wing finished tower (Blog / Dispatch Hero)
   registerModular(
     createFinishedTower({
       width: 1.65,
@@ -308,7 +319,7 @@ export function buildCityScene(): CitySceneHandle {
       storyHeight: 0.58,
       tiers: 2,
       windowStyle: 'ribbons',
-      material: archMat,
+      material: matBlog,
       inkMaterial: inkMat,
     }),
     4.2,
@@ -326,7 +337,7 @@ export function buildCityScene(): CitySceneHandle {
       storyHeight: 0.6,
       tiers: 1,
       windowStyle: 'grid',
-      material: archMat,
+      material: matBlog,
       inkMaterial: inkMat,
     }),
     5.5,
@@ -344,7 +355,7 @@ export function buildCityScene(): CitySceneHandle {
       storyHeight: 0.56,
       tiers: 1,
       windowStyle: 'grid',
-      material: archMat,
+      material: matBlog,
       inkMaterial: inkMat,
     }),
     6.9,
@@ -363,7 +374,7 @@ export function buildCityScene(): CitySceneHandle {
     openFloors: 4,
     floorHeight: 0.58,
     withGlowingCube: false,
-    material: archMat,
+    material: matSite,
     inkMaterial: inkMat,
   });
   registerModular(leftConstruct, -1.25, 0.45, 2021, 2026);
@@ -376,7 +387,7 @@ export function buildCityScene(): CitySceneHandle {
     openFloors: 4,
     floorHeight: 0.58,
     withGlowingCube: true,
-    material: archMat,
+    material: matSite,
     inkMaterial: inkMat,
   });
   registerModular(rightConstruct, 1.55, 0.35, 2022, 2026);
@@ -436,9 +447,24 @@ export function buildCityScene(): CitySceneHandle {
   const swarm = buildIdeaSwarm(slabW, slabD);
   cityRoot.add(swarm.group);
 
+  // World-space anchor points on hero towers for the live dotted yellow drawer leader line
+  const TOWER_ANCHORS: Record<TowerFocusId, THREE.Vector3> = {
+    'cv-tower': new THREE.Vector3(-2.7, 2.9, 0.9),
+    'site-tower': new THREE.Vector3(2.4, 2.5, 1.1),
+    'blog-tower': new THREE.Vector3(5.0, 2.6, 0.3),
+  };
+
+  function getTowerAnchor(id: TowerFocusId): THREE.Vector3 {
+    return TOWER_ANCHORS[id].clone();
+  }
+
   // --- UPDATE LOOP ---
-  let dimTarget = 0;
-  let dimCurrent = 0;
+  const districtMats: { id: TowerFocusId | 'bg'; mat: THREE.ShaderMaterial }[] = [
+    { id: 'cv-tower', mat: matCV },
+    { id: 'site-tower', mat: matSite },
+    { id: 'blog-tower', mat: matBlog },
+    { id: 'bg', mat: matBg },
+  ];
 
   function update(
     elapsed: number,
@@ -448,9 +474,21 @@ export function buildCityScene(): CitySceneHandle {
     selectedCellId: string | null,
     hoveredCellId: string | null,
     cameraQuaternion: THREE.Quaternion,
+    drawerOpen: boolean,
+    focusedTower: TowerFocusId | null,
   ) {
-    dimCurrent += (dimTarget - dimCurrent) * Math.min(1, dt * 6);
-    archMat.uniforms.uDimFactor.value = dimCurrent;
+    const smooth = 1 - Math.exp(-dt * 7);
+
+    // Smooth per-district dimming & electric Cobalt highlight (Reference 01!)
+    for (const d of districtMats) {
+      const isFocused = focusedTower !== null && d.id === focusedTower;
+      const targetDim = drawerOpen ? (isFocused ? 0.0 : 0.88) : 0.0;
+      const targetHi = isFocused ? (drawerOpen ? 0.82 : 0.38) : 0.0;
+      d.mat.uniforms.uDimFactor.value +=
+        (targetDim - d.mat.uniforms.uDimFactor.value) * smooth;
+      d.mat.uniforms.uHighlight.value +=
+        (targetHi - d.mat.uniforms.uHighlight.value) * smooth;
+    }
 
     // Story-by-story modular assembly / disassembly driven by Time Scrubber!
     for (const b of modularBuildings) {
@@ -500,16 +538,12 @@ export function buildCityScene(): CitySceneHandle {
     );
   }
 
-  function setDimmed(dim: boolean) {
-    dimTarget = dim ? 0.85 : 0.0;
-  }
-
   return {
     scene,
     cityRoot,
     superpositionHouses,
     swarm,
+    getTowerAnchor,
     update,
-    setDimmed,
   };
 }

@@ -7,9 +7,36 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import {
   CAMERA_POSES,
   type CameraPreset,
+  type TowerFocusId,
   buildCityScene,
 } from './cityScene';
 import type { InputCategory } from '../../data/swarmInputs';
+import type { SectionId } from '../../data/portfolio';
+import {
+  bindDrawerEvents,
+  getSectionKicker,
+  renderDrawerHTML,
+} from './drawerRenderer';
+
+function inferTowerFromFedInto(fedInto: string): TowerFocusId {
+  const upper = fedInto.toUpperCase();
+  if (upper.includes('BLOG') || upper.includes('DISPATCH')) return 'blog-tower';
+  if (
+    upper.includes('QUANTUM') ||
+    upper.includes('NANOTECH') ||
+    upper.includes('SITE') ||
+    upper.includes('SUPERPOSITION')
+  ) {
+    return 'site-tower';
+  }
+  return 'cv-tower';
+}
+
+function sectionToTower(section: SectionId): TowerFocusId {
+  if (section === 'blog') return 'blog-tower';
+  if (section === 'cv') return 'cv-tower';
+  return 'site-tower';
+}
 
 export function bootCityInSuperposition(): void {
   const canvas = document.getElementById('stage-canvas') as HTMLCanvasElement | null;
@@ -69,6 +96,11 @@ export function bootCityInSuperposition(): void {
   let selectedCellId: string | null = null;
   let hoveredCellId: string | null = null;
 
+  let activeSection: SectionId | null = null;
+  let activePostSlug: string | null = null;
+  let drawerLinkFilter: InputCategory | 'ALL' = 'ALL';
+  let lastNonDrawerPreset: CameraPreset = 'sideview';
+
   let isTransitioning = false;
   let transitionTargetPos = CAMERA_POSES.sideview.position.clone();
   let transitionTargetLook = CAMERA_POSES.sideview.target.clone();
@@ -83,6 +115,7 @@ export function bootCityInSuperposition(): void {
   });
 
   // --- HUD Elements ---
+  const navBtns = document.querySelectorAll<HTMLButtonElement>('.hud-nav button');
   const depthBtns = document.querySelectorAll<HTMLButtonElement>('[data-camera]');
   const filterBtns = document.querySelectorAll<HTMLButtonElement>('[data-filter]');
   const timeSlider = document.getElementById('time-slider') as HTMLInputElement | null;
@@ -97,14 +130,22 @@ export function bootCityInSuperposition(): void {
   const cellCardNote = document.getElementById('cell-card-note');
   const cellCardClose = document.getElementById('cell-card-close');
 
+  const drawerEl = document.getElementById('editorial-drawer');
+  const drawerKicker = document.getElementById('drawer-kicker');
+  const drawerBody = document.getElementById('drawer-body');
+  const drawerCloseBtn = document.getElementById('drawer-close');
+  const leaderSvg = document.getElementById('leader-svg');
+  const leaderLine = document.getElementById('leader-line');
+  const leaderDot = document.getElementById('leader-dot');
+
   function setCameraPreset(preset: CameraPreset) {
+    if (preset !== 'drawer') lastNonDrawerPreset = preset;
     transitionTargetPos = CAMERA_POSES[preset].position.clone();
     transitionTargetLook = CAMERA_POSES[preset].target.clone();
     isTransitioning = true;
     depthBtns.forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.camera === preset);
     });
-    // Auto-select featured book cell when entering SWARM view so the reticle & card shine immediately!
     if (preset === 'swarm' && !selectedCellId) {
       selectCell('engines-of-creation');
     }
@@ -128,12 +169,81 @@ export function bootCityInSuperposition(): void {
     cellReticle?.classList.add('visible');
   }
 
+  function refreshDrawer() {
+    if (!activeSection || !drawerBody || !drawerKicker) return;
+    drawerKicker.textContent = getSectionKicker(activeSection);
+    drawerBody.innerHTML = renderDrawerHTML(
+      activeSection,
+      activePostSlug,
+      drawerLinkFilter,
+    );
+    drawerBody.scrollTop = 0;
+
+    bindDrawerEvents(drawerBody, {
+      onOpenPost: (slug) => {
+        activeSection = 'blog';
+        activePostSlug = slug;
+        navBtns.forEach((b) => b.classList.toggle('active', b.dataset.section === 'blog'));
+        refreshDrawer();
+      },
+      onBackToBlog: () => {
+        activePostSlug = null;
+        refreshDrawer();
+      },
+      onLocateCell: (cellId) => {
+        closeDrawer(false);
+        setCameraPreset('swarm');
+        selectCell(cellId);
+      },
+      onFilterLinks: (cat) => {
+        drawerLinkFilter = cat;
+        refreshDrawer();
+      },
+    });
+  }
+
+  function openDrawer(section: SectionId) {
+    selectCell(null);
+    activeSection = section;
+    if (section !== 'blog') activePostSlug = null;
+    navBtns.forEach((b) => b.classList.toggle('active', b.dataset.section === section));
+    refreshDrawer();
+    drawerEl?.classList.add('open');
+    setCameraPreset('drawer');
+  }
+
+  function closeDrawer(restoreCamera = true) {
+    activeSection = null;
+    activePostSlug = null;
+    navBtns.forEach((b) => b.classList.remove('active'));
+    drawerEl?.classList.remove('open');
+    leaderSvg?.classList.remove('visible');
+    if (restoreCamera) setCameraPreset(lastNonDrawerPreset);
+  }
+
+  navBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const sec = btn.dataset.section as SectionId | undefined;
+      if (!sec) return;
+      if (activeSection === sec) closeDrawer();
+      else openDrawer(sec);
+    });
+  });
+
+  drawerCloseBtn?.addEventListener('click', () => closeDrawer());
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && activeSection) closeDrawer();
+  });
+
   cellCardClose?.addEventListener('click', () => selectCell(null));
 
   depthBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       const p = btn.dataset.camera as CameraPreset | undefined;
-      if (p && p in CAMERA_POSES) setCameraPreset(p);
+      if (p && p in CAMERA_POSES) {
+        if (activeSection) closeDrawer(false);
+        setCameraPreset(p);
+      }
     });
   });
 
@@ -142,7 +252,6 @@ export function bootCityInSuperposition(): void {
       const f = (btn.dataset.filter ?? 'ALL') as InputCategory | 'ALL';
       activeFilter = f;
       filterBtns.forEach((b) => b.classList.toggle('active', b === btn));
-      // Clear selection if filtered out
       if (selectedCellId && activeFilter !== 'ALL') {
         const cur = city.swarm.cells.find((c) => c.data.id === selectedCellId);
         if (cur && cur.data.category !== activeFilter) selectCell(null);
@@ -161,7 +270,7 @@ export function bootCityInSuperposition(): void {
     });
   }
 
-  // Raycasting for both Superposition Houses & Biological Idea Cells
+  // Raycasting for Idea Cells & Superposition Houses
   const cellHitMeshes = city.swarm.cells.map((c) => c.hitMesh);
   const houseHitMeshes = city.superpositionHouses.flatMap((h) => [h.ghostA, h.ghostB]);
 
@@ -171,6 +280,11 @@ export function bootCityInSuperposition(): void {
   });
 
   window.addEventListener('pointermove', (e) => {
+    if (activeSection) {
+      hoveredCellId = null;
+      canvas.style.cursor = 'grab';
+      return;
+    }
     pointerNdc.set(
       (e.clientX / window.innerWidth) * 2 - 1,
       -(e.clientY / window.innerHeight) * 2 + 1,
@@ -192,10 +306,10 @@ export function bootCityInSuperposition(): void {
   canvas.addEventListener('click', (e) => {
     const moved = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
     if (moved > 6) return;
+    if (activeSection) return;
 
     raycaster.setFromCamera(pointerNdc, camera);
 
-    // 1. Check Idea Cells first
     const cellHits = raycaster.intersectObjects(cellHitMeshes, false);
     if (cellHits.length > 0) {
       const id = cellHits[0].object.userData.cellId as string;
@@ -203,7 +317,6 @@ export function bootCityInSuperposition(): void {
       return;
     }
 
-    // 2. Check Quantum Superposition Houses
     for (const h of city.superpositionHouses) {
       const hits = raycaster.intersectObjects([h.ghostA, h.ghostB], false);
       if (hits.length > 0) {
@@ -219,7 +332,6 @@ export function bootCityInSuperposition(): void {
       }
     }
 
-    // 3. Clicking empty void closes cell card
     if (selectedCellId) selectCell(null);
   });
 
@@ -235,6 +347,8 @@ export function bootCityInSuperposition(): void {
   (window as unknown as Record<string, unknown>).__city = {
     setCameraPreset,
     selectCell,
+    openDrawer,
+    closeDrawer,
     setYear: (y: number) => {
       year = y;
       if (timeSlider) {
@@ -244,10 +358,31 @@ export function bootCityInSuperposition(): void {
     },
   };
 
-  // --- Screen-Space Projection Helper for Reticle & Floating Card ---
+  // --- Screen-Space Projection for Reticle, Floating Cell Card & Dotted Leader Line ---
   const projVec = new THREE.Vector3();
-  function updateCellOverlay() {
-    const activeId = selectedCellId ?? hoveredCellId;
+
+  function updateOverlays(focusedTower: TowerFocusId | null) {
+    // 1. Live dotted yellow leader line from highlighted 3D tower -> Warm Paper Drawer edge!
+    if (activeSection && focusedTower && drawerEl && leaderSvg && leaderLine && leaderDot) {
+      const anchor = city.getTowerAnchor(focusedTower);
+      anchor.project(camera);
+      const sx = (anchor.x * 0.5 + 0.5) * window.innerWidth;
+      const sy = (-anchor.y * 0.5 + 0.5) * window.innerHeight;
+      const rect = drawerEl.getBoundingClientRect();
+
+      leaderLine.setAttribute('x1', sx.toFixed(1));
+      leaderLine.setAttribute('y1', sy.toFixed(1));
+      leaderLine.setAttribute('x2', rect.left.toFixed(1));
+      leaderLine.setAttribute('y2', sy.toFixed(1));
+      leaderDot.setAttribute('cx', sx.toFixed(1));
+      leaderDot.setAttribute('cy', sy.toFixed(1));
+      leaderSvg.classList.add('visible');
+    } else {
+      leaderSvg?.classList.remove('visible');
+    }
+
+    // 2. Reticle & Floating Card for hovered/selected Idea Cell
+    const activeId = activeSection ? null : (selectedCellId ?? hoveredCellId);
     if (!activeId || !cellReticle) {
       cellReticle?.classList.remove('visible');
       return;
@@ -265,7 +400,6 @@ export function bootCityInSuperposition(): void {
     cellReticle.classList.add('visible');
 
     if (selectedCellId && cellCard) {
-      // Place Warm Paper card cleanly to the right of the reticle (or left if near right edge)
       const placeLeft = sx > window.innerWidth * 0.62;
       const cx = placeLeft ? Math.max(24, sx - 332) : Math.min(window.innerWidth - 310, sx + 56);
       const cy = THREE.MathUtils.clamp(sy - 64, 96, window.innerHeight - 230);
@@ -293,6 +427,18 @@ export function bootCityInSuperposition(): void {
       }
     }
 
+    // Compute active tower focus: either from open drawer OR from hovered/selected swarm cell (causality!)
+    let focusedTower: TowerFocusId | null = null;
+    if (activeSection) {
+      focusedTower = sectionToTower(activeSection);
+    } else {
+      const activeCellId = selectedCellId ?? hoveredCellId;
+      if (activeCellId) {
+        const cell = city.swarm.cells.find((c) => c.data.id === activeCellId);
+        if (cell) focusedTower = inferTowerFromFedInto(cell.data.fedInto);
+      }
+    }
+
     controls.update();
     city.update(
       elapsed,
@@ -302,9 +448,11 @@ export function bootCityInSuperposition(): void {
       selectedCellId,
       hoveredCellId,
       camera.quaternion,
+      activeSection !== null,
+      focusedTower,
     );
     composer.render();
-    updateCellOverlay();
+    updateOverlays(focusedTower);
   }
 
   animate();
