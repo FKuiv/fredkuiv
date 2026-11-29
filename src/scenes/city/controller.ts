@@ -5,6 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import {
+  type BuildingClickMeta,
   CAMERA_POSES,
   type CameraPreset,
   type TowerFocusId,
@@ -32,10 +33,10 @@ function inferTowerFromFedInto(fedInto: string): TowerFocusId {
   return 'cv-tower';
 }
 
-function sectionToTower(section: SectionId): TowerFocusId {
+function sectionToTower(section: SectionId): TowerFocusId | null {
   if (section === 'blog') return 'blog-tower';
   if (section === 'cv') return 'cv-tower';
-  return 'site-tower';
+  return null; // LINKS & HOBBIES live in the lower Swarm!
 }
 
 export function bootCityInSuperposition(): void {
@@ -95,9 +96,12 @@ export function bootCityInSuperposition(): void {
   let activeFilter: InputCategory | 'ALL' = 'ALL';
   let selectedCellId: string | null = null;
   let hoveredCellId: string | null = null;
+  let hoveredBuilding: BuildingClickMeta | null = null;
 
   let activeSection: SectionId | null = null;
   let activePostSlug: string | null = null;
+  let activeCustomAnchor: THREE.Vector3 | null = null;
+  let activeCustomTower: TowerFocusId | null = null;
   let drawerLinkFilter: InputCategory | 'ALL' = 'ALL';
   let lastNonDrawerPreset: CameraPreset = 'sideview';
 
@@ -121,6 +125,9 @@ export function bootCityInSuperposition(): void {
   const timeSlider = document.getElementById('time-slider') as HTMLInputElement | null;
   const yearBadge = document.getElementById('year-badge');
   const collapseToast = document.getElementById('collapse-toast');
+  const hoverTooltip = document.getElementById('hover-tooltip');
+  const hoverTooltipTitle = document.getElementById('hover-tooltip-title');
+  const hoverTooltipSub = document.getElementById('hover-tooltip-sub');
 
   const cellReticle = document.getElementById('cell-reticle');
   const cellCard = document.getElementById('cell-card');
@@ -139,7 +146,9 @@ export function bootCityInSuperposition(): void {
   const leaderDot = document.getElementById('leader-dot');
 
   function setCameraPreset(preset: CameraPreset) {
-    if (preset !== 'drawer') lastNonDrawerPreset = preset;
+    if (preset !== 'drawer' && preset !== 'drawer-swarm') {
+      lastNonDrawerPreset = preset;
+    }
     transitionTargetPos = CAMERA_POSES[preset].position.clone();
     transitionTargetLook = CAMERA_POSES[preset].target.clone();
     isTransitioning = true;
@@ -183,11 +192,15 @@ export function bootCityInSuperposition(): void {
       onOpenPost: (slug) => {
         activeSection = 'blog';
         activePostSlug = slug;
+        activeCustomTower = 'blog-tower';
+        activeCustomAnchor = null;
         navBtns.forEach((b) => b.classList.toggle('active', b.dataset.section === 'blog'));
+        setCameraPreset('drawer');
         refreshDrawer();
       },
       onBackToBlog: () => {
         activePostSlug = null;
+        activeCustomAnchor = null;
         refreshDrawer();
       },
       onLocateCell: (cellId) => {
@@ -202,19 +215,41 @@ export function bootCityInSuperposition(): void {
     });
   }
 
-  function openDrawer(section: SectionId) {
+  function openDrawer(
+    section: SectionId,
+    opts?: {
+      postSlug?: string;
+      customAnchor?: THREE.Vector3;
+      customTower?: TowerFocusId;
+    },
+  ) {
     selectCell(null);
+    hoverTooltip?.classList.remove('visible');
+    hoveredBuilding = null;
+
     activeSection = section;
-    if (section !== 'blog') activePostSlug = null;
+    activePostSlug = opts?.postSlug ?? null;
+    activeCustomAnchor = opts?.customAnchor ?? null;
+    activeCustomTower = opts?.customTower ?? null;
+
     navBtns.forEach((b) => b.classList.toggle('active', b.dataset.section === section));
     refreshDrawer();
     drawerEl?.classList.add('open');
-    setCameraPreset('drawer');
+
+    // LINKS & HOBBIES live in the lower Swarm -> pivot camera cleanly to the underside!
+    // CV & BLOG live in the upper City -> shift isometric city left!
+    if (section === 'links' || section === 'hobbies') {
+      setCameraPreset('drawer-swarm');
+    } else {
+      setCameraPreset('drawer');
+    }
   }
 
   function closeDrawer(restoreCamera = true) {
     activeSection = null;
     activePostSlug = null;
+    activeCustomAnchor = null;
+    activeCustomTower = null;
     navBtns.forEach((b) => b.classList.remove('active'));
     drawerEl?.classList.remove('open');
     leaderSvg?.classList.remove('visible');
@@ -225,7 +260,7 @@ export function bootCityInSuperposition(): void {
     btn.addEventListener('click', () => {
       const sec = btn.dataset.section as SectionId | undefined;
       if (!sec) return;
-      if (activeSection === sec) closeDrawer();
+      if (activeSection === sec && !activePostSlug) closeDrawer();
       else openDrawer(sec);
     });
   });
@@ -270,9 +305,24 @@ export function bootCityInSuperposition(): void {
     });
   }
 
-  // Raycasting for Idea Cells & Superposition Houses
+  // Raycasting for Idea Cells, Superposition Houses, AND Interactive Buildings / Blog Floors!
   const cellHitMeshes = city.swarm.cells.map((c) => c.hitMesh);
   const houseHitMeshes = city.superpositionHouses.flatMap((h) => [h.ghostA, h.ghostB]);
+  const buildingHitMeshes = city.interactiveBuildingMeshes;
+
+  function showTooltip(x: number, y: number, title: string, sub: string) {
+    if (!hoverTooltip || !hoverTooltipTitle || !hoverTooltipSub) return;
+    hoverTooltipTitle.textContent = title;
+    hoverTooltipSub.textContent = sub;
+    const tx = Math.min(window.innerWidth - 270, x + 16);
+    const ty = Math.max(82, y - 54);
+    hoverTooltip.style.transform = `translate(${tx}px, ${ty}px)`;
+    hoverTooltip.classList.add('visible');
+  }
+
+  function hideTooltip() {
+    hoverTooltip?.classList.remove('visible');
+  }
 
   canvas.addEventListener('pointerdown', (e) => {
     pointerDownX = e.clientX;
@@ -282,25 +332,70 @@ export function bootCityInSuperposition(): void {
   window.addEventListener('pointermove', (e) => {
     if (activeSection) {
       hoveredCellId = null;
+      hoveredBuilding = null;
+      hideTooltip();
       canvas.style.cursor = 'grab';
       return;
     }
+
     pointerNdc.set(
       (e.clientX / window.innerWidth) * 2 - 1,
       -(e.clientY / window.innerHeight) * 2 + 1,
     );
     raycaster.setFromCamera(pointerNdc, camera);
 
+    // 1. Check Idea Cells
     const cellHits = raycaster.intersectObjects(cellHitMeshes, false);
     if (cellHits.length > 0) {
       hoveredCellId = (cellHits[0].object.userData.cellId as string) ?? null;
+      hoveredBuilding = null;
+      hideTooltip();
       canvas.style.cursor = 'pointer';
       return;
     }
     hoveredCellId = null;
 
+    // 2. Check Quantum Superposition Houses
     const houseHits = raycaster.intersectObjects(houseHitMeshes, false);
-    canvas.style.cursor = houseHits.length > 0 ? 'pointer' : 'grab';
+    if (houseHits.length > 0) {
+      hoveredBuilding = null;
+      showTooltip(
+        e.clientX,
+        e.clientY,
+        'FUTURE SKILL // SUPERPOSITION',
+        'CLICK TO COLLAPSE WAVEFUNCTION',
+      );
+      canvas.style.cursor = 'pointer';
+      return;
+    }
+
+    // 3. Check Buildings & Individual Blog Floors (only visible blocks!)
+    const buildingHits = raycaster
+      .intersectObjects(buildingHitMeshes, false)
+      .filter((hit) => {
+        let obj: THREE.Object3D | null = hit.object;
+        while (obj) {
+          if (!obj.visible) return false;
+          obj = obj.parent;
+        }
+        return true;
+      });
+
+    if (buildingHits.length > 0) {
+      const meta = buildingHits[0].object.userData.buildingMeta as
+        | BuildingClickMeta
+        | undefined;
+      if (meta) {
+        hoveredBuilding = meta;
+        showTooltip(e.clientX, e.clientY, meta.label, meta.sublabel);
+        canvas.style.cursor = 'pointer';
+        return;
+      }
+    }
+
+    hoveredBuilding = null;
+    hideTooltip();
+    canvas.style.cursor = 'grab';
   });
 
   canvas.addEventListener('click', (e) => {
@@ -310,6 +405,7 @@ export function bootCityInSuperposition(): void {
 
     raycaster.setFromCamera(pointerNdc, camera);
 
+    // 1. Idea Cells
     const cellHits = raycaster.intersectObjects(cellHitMeshes, false);
     if (cellHits.length > 0) {
       const id = cellHits[0].object.userData.cellId as string;
@@ -317,6 +413,7 @@ export function bootCityInSuperposition(): void {
       return;
     }
 
+    // 2. Quantum Superposition Houses
     for (const h of city.superpositionHouses) {
       const hits = raycaster.intersectObjects([h.ghostA, h.ghostB], false);
       if (hits.length > 0) {
@@ -327,6 +424,39 @@ export function bootCityInSuperposition(): void {
             : 'SUPERPOSITION RESTORED';
           collapseToast.classList.add('visible');
           window.setTimeout(() => collapseToast.classList.remove('visible'), 2200);
+        }
+        return;
+      }
+    }
+
+    // 3. Buildings & Individual Blog Floors -> open CV or that EXACT Blog Post!
+    const buildingHits = raycaster
+      .intersectObjects(buildingHitMeshes, false)
+      .filter((hit) => {
+        let obj: THREE.Object3D | null = hit.object;
+        while (obj) {
+          if (!obj.visible) return false;
+          obj = obj.parent;
+        }
+        return true;
+      });
+
+    if (buildingHits.length > 0) {
+      const meta = buildingHits[0].object.userData.buildingMeta as
+        | BuildingClickMeta
+        | undefined;
+      if (meta) {
+        if (meta.type === 'blog-post' && meta.slug) {
+          openDrawer('blog', {
+            postSlug: meta.slug,
+            customAnchor: meta.anchor.clone(),
+            customTower: 'blog-tower',
+          });
+        } else {
+          openDrawer('cv', {
+            customAnchor: meta.anchor.clone(),
+            customTower: meta.towerId,
+          });
         }
         return;
       }
@@ -362,21 +492,33 @@ export function bootCityInSuperposition(): void {
   const projVec = new THREE.Vector3();
 
   function updateOverlays(focusedTower: TowerFocusId | null) {
-    // 1. Live dotted yellow leader line from highlighted 3D tower -> Warm Paper Drawer edge!
-    if (activeSection && focusedTower && drawerEl && leaderSvg && leaderLine && leaderDot) {
-      const anchor = city.getTowerAnchor(focusedTower);
-      anchor.project(camera);
-      const sx = (anchor.x * 0.5 + 0.5) * window.innerWidth;
-      const sy = (-anchor.y * 0.5 + 0.5) * window.innerHeight;
-      const rect = drawerEl.getBoundingClientRect();
+    // 1. Live dotted yellow leader line from highlighted 3D tower OR swarm -> Warm Paper Drawer!
+    if (activeSection && drawerEl && leaderSvg && leaderLine && leaderDot) {
+      const isSwarmDrawer = activeSection === 'links' || activeSection === 'hobbies';
+      const anchor = activeCustomAnchor
+        ? activeCustomAnchor.clone()
+        : isSwarmDrawer
+          ? new THREE.Vector3(0.3, -3.55, 1.4) // Central featured cell in the underside swarm
+          : focusedTower
+            ? city.getTowerAnchor(focusedTower)
+            : null;
 
-      leaderLine.setAttribute('x1', sx.toFixed(1));
-      leaderLine.setAttribute('y1', sy.toFixed(1));
-      leaderLine.setAttribute('x2', rect.left.toFixed(1));
-      leaderLine.setAttribute('y2', sy.toFixed(1));
-      leaderDot.setAttribute('cx', sx.toFixed(1));
-      leaderDot.setAttribute('cy', sy.toFixed(1));
-      leaderSvg.classList.add('visible');
+      if (anchor) {
+        anchor.project(camera);
+        const sx = (anchor.x * 0.5 + 0.5) * window.innerWidth;
+        const sy = (-anchor.y * 0.5 + 0.5) * window.innerHeight;
+        const rect = drawerEl.getBoundingClientRect();
+
+        leaderLine.setAttribute('x1', sx.toFixed(1));
+        leaderLine.setAttribute('y1', sy.toFixed(1));
+        leaderLine.setAttribute('x2', rect.left.toFixed(1));
+        leaderLine.setAttribute('y2', sy.toFixed(1));
+        leaderDot.setAttribute('cx', sx.toFixed(1));
+        leaderDot.setAttribute('cy', sy.toFixed(1));
+        leaderSvg.classList.add('visible');
+      } else {
+        leaderSvg.classList.remove('visible');
+      }
     } else {
       leaderSvg?.classList.remove('visible');
     }
@@ -427,10 +569,12 @@ export function bootCityInSuperposition(): void {
       }
     }
 
-    // Compute active tower focus: either from open drawer OR from hovered/selected swarm cell (causality!)
+    // Compute active tower focus: drawer > hovered building > hovered/selected swarm cell
     let focusedTower: TowerFocusId | null = null;
     if (activeSection) {
-      focusedTower = sectionToTower(activeSection);
+      focusedTower = activeCustomTower ?? sectionToTower(activeSection);
+    } else if (hoveredBuilding) {
+      focusedTower = hoveredBuilding.towerId;
     } else {
       const activeCellId = selectedCellId ?? hoveredCellId;
       if (activeCellId) {
@@ -438,6 +582,8 @@ export function bootCityInSuperposition(): void {
         if (cell) focusedTower = inferTowerFromFedInto(cell.data.fedInto);
       }
     }
+
+    const isUpperDrawerOpen = activeSection === 'cv' || activeSection === 'blog';
 
     controls.update();
     city.update(
@@ -448,7 +594,7 @@ export function bootCityInSuperposition(): void {
       selectedCellId,
       hoveredCellId,
       camera.quaternion,
-      activeSection !== null,
+      isUpperDrawerOpen,
       focusedTower,
     );
     composer.render();

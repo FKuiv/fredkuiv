@@ -20,9 +20,25 @@ import {
 } from './architecturalKit';
 import { type IdeaSwarmHandle, buildIdeaSwarm } from './ideaSwarm';
 import type { InputCategory } from '../../data/swarmInputs';
+import { BLOG_POSTS } from '../../data/portfolio';
 
-export type CameraPreset = 'sideview' | 'isometric' | 'rooftop' | 'swarm' | 'drawer';
+export type CameraPreset =
+  | 'sideview'
+  | 'isometric'
+  | 'rooftop'
+  | 'swarm'
+  | 'drawer'
+  | 'drawer-swarm';
 export type TowerFocusId = 'cv-tower' | 'site-tower' | 'blog-tower';
+
+export interface BuildingClickMeta {
+  type: 'cv' | 'blog-post';
+  towerId: TowerFocusId;
+  label: string;
+  sublabel: string;
+  slug?: string;
+  anchor: THREE.Vector3;
+}
 
 export interface CameraPose {
   position: THREE.Vector3;
@@ -48,10 +64,15 @@ export const CAMERA_POSES: Record<CameraPreset, CameraPose> = {
     position: new THREE.Vector3(0.6, -3.5, 18.8),
     target: new THREE.Vector3(0.2, -3.1, 0),
   },
-  // Drawer-open isometric focus: shifts the city cleanly to the left 50% of the screen
+  // Drawer-open isometric focus for CV & BLOG: shifts the city cleanly to the left 50%
   drawer: {
     position: new THREE.Vector3(16.5, 11.4, 24.5),
     target: new THREE.Vector3(5.8, 2.2, 0.2),
+  },
+  // Drawer-open underside focus for LINKS & HOBBIES: pivots under the city & shifts swarm left!
+  'drawer-swarm': {
+    position: new THREE.Vector3(3.6, -3.4, 22.8),
+    target: new THREE.Vector3(3.6, -3.1, 0),
   },
 };
 
@@ -65,6 +86,7 @@ export interface CitySceneHandle {
   scene: THREE.Scene;
   cityRoot: THREE.Group;
   superpositionHouses: SuperpositionHouseHandle[];
+  interactiveBuildingMeshes: THREE.Mesh[];
   swarm: IdeaSwarmHandle;
   getTowerAnchor: (id: TowerFocusId) => THREE.Vector3;
   update: (
@@ -188,6 +210,16 @@ export function buildCityScene(): CitySceneHandle {
 
   // --- 2. COMPLETED ARCHITECTURAL SKYLINE (MODULAR STORY-BY-STORY) ---
   const modularBuildings: ModularBuildingEntry[] = [];
+  const interactiveBuildingMeshes: THREE.Mesh[] = [];
+
+  const tagObjectTree = (root: THREE.Object3D, meta: BuildingClickMeta) => {
+    root.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        obj.userData.buildingMeta = meta;
+        interactiveBuildingMeshes.push(obj as THREE.Mesh);
+      }
+    });
+  };
 
   const registerModular = (
     handle: { group: THREE.Group; blocks: StoryBlock[] },
@@ -195,10 +227,28 @@ export function buildCityScene(): CitySceneHandle {
     z: number,
     minYear: number,
     fullYear: number,
+    meta?: BuildingClickMeta,
   ) => {
     handle.group.position.set(x, 0, z);
     cityRoot.add(handle.group);
     modularBuildings.push({ blocks: handle.blocks, minYear, fullYear });
+    if (meta) tagObjectTree(handle.group, meta);
+  };
+
+  const cvMeta: BuildingClickMeta = {
+    type: 'cv',
+    towerId: 'cv-tower',
+    label: '01 · CAREER AVE — CV & WORK',
+    sublabel: 'CLICK TO OPEN CV',
+    anchor: new THREE.Vector3(-2.7, 2.9, 0.9),
+  };
+
+  const siteMeta: BuildingClickMeta = {
+    type: 'cv',
+    towerId: 'site-tower',
+    label: '02 · AGE 22 SITE — QUANTUM EXCHANGE',
+    sublabel: 'CLICK TO OPEN CV',
+    anchor: new THREE.Vector3(2.4, 2.5, 1.1),
   };
 
   // Far-left low modernist block (early foundations)
@@ -217,6 +267,7 @@ export function buildCityScene(): CitySceneHandle {
     0.4,
     2017.5,
     2019.5,
+    cvMeta,
   );
 
   // Left-wing tall stepped skyscraper with spire
@@ -236,6 +287,7 @@ export function buildCityScene(): CitySceneHandle {
     -1.0,
     2018,
     2022,
+    cvMeta,
   );
 
   // Left-mid bold tower (CV Spire Hero)
@@ -255,6 +307,7 @@ export function buildCityScene(): CitySceneHandle {
     0.2,
     2019,
     2023.2,
+    cvMeta,
   );
 
   // Left foreground podium
@@ -273,6 +326,7 @@ export function buildCityScene(): CitySceneHandle {
     1.85,
     2018.2,
     2020.5,
+    cvMeta,
   );
 
   // Background silhouette towers for 3D depth when spinning 360°
@@ -310,25 +364,38 @@ export function buildCityScene(): CitySceneHandle {
     2023.5,
   );
 
-  // Right-wing finished tower (Blog / Dispatch Hero)
-  registerModular(
-    createFinishedTower({
-      width: 1.65,
-      depth: 1.65,
-      stories: 6,
-      storyHeight: 0.58,
-      tiers: 2,
-      windowStyle: 'ribbons',
-      material: matBlog,
-      inkMaterial: inkMat,
-    }),
-    4.2,
-    -0.4,
-    2020.5,
-    2024.5,
-  );
+  // Right-wing finished tower (Blog / Dispatch Hero — EACH LEVEL = A BLOG POST!)
+  const blogHeroTower = createFinishedTower({
+    width: 1.65,
+    depth: 1.65,
+    stories: 6,
+    storyHeight: 0.58,
+    tiers: 2,
+    windowStyle: 'ribbons',
+    material: matBlog,
+    inkMaterial: inkMat,
+  });
+  registerModular(blogHeroTower, 4.2, -0.4, 2020.5, 2024.5);
 
-  // Right-wing mid pavilion
+  // Map individual stories of the Blog Hero Tower to specific blog posts!
+  blogHeroTower.blocks.forEach((blk, idx) => {
+    const postIdx = Math.min(
+      BLOG_POSTS.length - 1,
+      Math.floor((idx / Math.max(1, blogHeroTower.blocks.length)) * BLOG_POSTS.length),
+    );
+    const post = BLOG_POSTS[postIdx];
+    const storyNum = String(idx + 1).padStart(2, '0');
+    tagObjectTree(blk.group, {
+      type: 'blog-post',
+      towerId: 'blog-tower',
+      slug: post.slug,
+      label: `FLOOR ${storyNum} · ${post.title.toUpperCase()}`,
+      sublabel: `${post.tag} · ${post.date} — CLICK TO READ`,
+      anchor: new THREE.Vector3(5.05, Math.max(0.8, blk.targetY + 0.35), 0.35),
+    });
+  });
+
+  // Right-wing mid pavilion (also opens Blog post 2)
   registerModular(
     createFinishedTower({
       width: 1.55,
@@ -344,9 +411,17 @@ export function buildCityScene(): CitySceneHandle {
     1.55,
     2021.5,
     2024.2,
+    {
+      type: 'blog-post',
+      towerId: 'blog-tower',
+      slug: BLOG_POSTS[1].slug,
+      label: `BLOG · ${BLOG_POSTS[1].title.toUpperCase()}`,
+      sublabel: `${BLOG_POSTS[1].tag} — CLICK TO READ`,
+      anchor: new THREE.Vector3(6.2, 1.5, 1.9),
+    },
   );
 
-  // Far-right low studio block
+  // Far-right low studio block (opens Blog post 3)
   registerModular(
     createFinishedTower({
       width: 2.0,
@@ -362,6 +437,14 @@ export function buildCityScene(): CitySceneHandle {
     -0.7,
     2022,
     2025,
+    {
+      type: 'blog-post',
+      towerId: 'blog-tower',
+      slug: BLOG_POSTS[2].slug,
+      label: `BLOG · ${BLOG_POSTS[2].title.toUpperCase()}`,
+      sublabel: `${BLOG_POSTS[2].tag} — CLICK TO READ`,
+      anchor: new THREE.Vector3(7.4, 1.0, -0.2),
+    },
   );
 
   // --- 3. CENTERPIECE AGE-22 UNDER-CONSTRUCTION TOWERS & TWIN CRANES ---
@@ -377,7 +460,7 @@ export function buildCityScene(): CitySceneHandle {
     material: matSite,
     inkMaterial: inkMat,
   });
-  registerModular(leftConstruct, -1.25, 0.45, 2021, 2026);
+  registerModular(leftConstruct, -1.25, 0.45, 2021, 2026, siteMeta);
   constructionTowers.push(leftConstruct);
 
   const rightConstruct = createUnderConstructionTower({
@@ -390,7 +473,7 @@ export function buildCityScene(): CitySceneHandle {
     material: matSite,
     inkMaterial: inkMat,
   });
-  registerModular(rightConstruct, 1.55, 0.35, 2022, 2026);
+  registerModular(rightConstruct, 1.55, 0.35, 2022, 2026, siteMeta);
   constructionTowers.push(rightConstruct);
 
   // Twin Acid Lemon Yellow Lattice Cranes
@@ -542,6 +625,7 @@ export function buildCityScene(): CitySceneHandle {
     scene,
     cityRoot,
     superpositionHouses,
+    interactiveBuildingMeshes,
     swarm,
     getTowerAnchor,
     update,
