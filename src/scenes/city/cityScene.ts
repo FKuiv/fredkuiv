@@ -32,7 +32,8 @@ export type CameraPreset =
 export type TowerFocusId = 'cv-tower' | 'site-tower' | 'blog-tower';
 
 export interface BuildingClickMeta {
-  type: 'cv' | 'blog-post';
+  type: 'cv' | 'blog-post' | 'district-group';
+  section?: 'cv' | 'blog';
   towerId: TowerFocusId;
   label: string;
   sublabel: string;
@@ -89,6 +90,7 @@ export interface CitySceneHandle {
   interactiveBuildingMeshes: THREE.Mesh[];
   swarm: IdeaSwarmHandle;
   getTowerAnchor: (id: TowerFocusId) => THREE.Vector3;
+  getBlogFloorCameraPose: (slug: string) => CameraPose;
   update: (
     elapsed: number,
     dt: number,
@@ -378,6 +380,8 @@ export function buildCityScene(): CitySceneHandle {
   registerModular(blogHeroTower, 4.2, -0.4, 2020.5, 2024.5);
 
   // Map individual stories of the Blog Hero Tower to specific blog posts!
+  const blogSlugAnchors = new Map<string, THREE.Vector3>();
+
   blogHeroTower.blocks.forEach((blk, idx) => {
     const postIdx = Math.min(
       BLOG_POSTS.length - 1,
@@ -385,15 +389,74 @@ export function buildCityScene(): CitySceneHandle {
     );
     const post = BLOG_POSTS[postIdx];
     const storyNum = String(idx + 1).padStart(2, '0');
+    const anchor = new THREE.Vector3(4.2, Math.max(0.8, blk.targetY + 0.35), -0.4);
+    if (!blogSlugAnchors.has(post.slug)) {
+      blogSlugAnchors.set(post.slug, anchor.clone());
+    }
     tagObjectTree(blk.group, {
       type: 'blog-post',
       towerId: 'blog-tower',
       slug: post.slug,
       label: `FLOOR ${storyNum} · ${post.title.toUpperCase()}`,
       sublabel: `${post.tag} · ${post.date} — CLICK TO READ`,
-      anchor: new THREE.Vector3(5.05, Math.max(0.8, blk.targetY + 0.35), 0.35),
+      anchor,
     });
   });
+
+  // Generous invisible 3D district hit-pads over the wider ground area beneath each block
+  // so clicking anywhere on the street block / plaza reliably opens the right-side group drawer!
+  const addDistrictHitPad = (
+    x: number,
+    z: number,
+    w: number,
+    d: number,
+    meta: BuildingClickMeta,
+  ) => {
+    const pad = new THREE.Mesh(
+      new THREE.BoxGeometry(w, 0.55, d),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+    );
+    pad.position.set(x, 0.25, z);
+    cityRoot.add(pad);
+    tagObjectTree(pad, meta);
+  };
+
+  const cvDistrictMeta: BuildingClickMeta = {
+    type: 'district-group',
+    section: 'cv',
+    towerId: 'cv-tower',
+    label: '01 · CAREER AVE (DISTRICT)',
+    sublabel: 'CLICK TO OPEN CV SIDEBAR',
+    anchor: new THREE.Vector3(-2.7, 2.9, 0.9),
+  };
+  const siteDistrictMeta: BuildingClickMeta = {
+    type: 'district-group',
+    section: 'cv',
+    towerId: 'site-tower',
+    label: '02 · AGE 22 SITE (DISTRICT)',
+    sublabel: 'CLICK TO OPEN CV SIDEBAR',
+    anchor: new THREE.Vector3(2.4, 2.5, 1.1),
+  };
+  const blogDistrictMeta: BuildingClickMeta = {
+    type: 'district-group',
+    section: 'blog',
+    towerId: 'blog-tower',
+    label: '03 · DISPATCH SQ (ALL BLOG POSTS)',
+    sublabel: 'CLICK TO OPEN BLOG LIST',
+    anchor: new THREE.Vector3(5.0, 2.6, 0.3),
+  };
+
+  tagObjectTree(cvPlate, cvDistrictMeta);
+  tagObjectTree(signCV, cvDistrictMeta);
+  addDistrictHitPad(-5.6, 3.6, 4.8, 2.8, cvDistrictMeta);
+
+  tagObjectTree(buildPlate, siteDistrictMeta);
+  tagObjectTree(signSite, siteDistrictMeta);
+  addDistrictHitPad(0.15, 3.6, 4.8, 2.8, siteDistrictMeta);
+
+  tagObjectTree(blogPlate, blogDistrictMeta);
+  tagObjectTree(signBlog, blogDistrictMeta);
+  addDistrictHitPad(5.45, 3.6, 5.2, 2.8, blogDistrictMeta);
 
   // Right-wing mid pavilion (also opens Blog post 2)
   registerModular(
@@ -541,6 +604,18 @@ export function buildCityScene(): CitySceneHandle {
     return TOWER_ANCHORS[id].clone();
   }
 
+  /**
+   * Returns a tight architectural close-up camera pose zoomed directly into
+   * the specific building floor corresponding to a blog post slug.
+   */
+  function getBlogFloorCameraPose(slug: string): CameraPose {
+    const anchor = blogSlugAnchors.get(slug) ?? new THREE.Vector3(4.2, 2.4, -0.4);
+    return {
+      position: new THREE.Vector3(anchor.x + 6.2, anchor.y + 1.5, anchor.z + 9.4),
+      target: new THREE.Vector3(anchor.x, anchor.y, anchor.z),
+    };
+  }
+
   // --- UPDATE LOOP ---
   const districtMats: { id: TowerFocusId | 'bg'; mat: THREE.ShaderMaterial }[] = [
     { id: 'cv-tower', mat: matCV },
@@ -628,6 +703,7 @@ export function buildCityScene(): CitySceneHandle {
     interactiveBuildingMeshes,
     swarm,
     getTowerAnchor,
+    getBlogFloorCameraPose,
     update,
   };
 }

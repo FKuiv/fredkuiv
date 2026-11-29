@@ -100,6 +100,7 @@ export function bootCityInSuperposition(): void {
 
   let activeSection: SectionId | null = null;
   let activePostSlug: string | null = null;
+  let activeLayout: 'center' | 'side' = 'center';
   let activeCustomAnchor: THREE.Vector3 | null = null;
   let activeCustomTower: TowerFocusId | null = null;
   let drawerLinkFilter: InputCategory | 'ALL' = 'ALL';
@@ -155,7 +156,7 @@ export function bootCityInSuperposition(): void {
     depthBtns.forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.camera === preset);
     });
-    if (preset === 'swarm' && !selectedCellId) {
+    if (preset === 'swarm' && !selectedCellId && !activeSection) {
       selectCell('engines-of-creation');
     }
   }
@@ -178,6 +179,12 @@ export function bootCityInSuperposition(): void {
     cellReticle?.classList.add('visible');
   }
 
+  function flyCameraToPose(pose: { position: THREE.Vector3; target: THREE.Vector3 }) {
+    transitionTargetPos = pose.position.clone();
+    transitionTargetLook = pose.target.clone();
+    isTransitioning = true;
+  }
+
   function refreshDrawer() {
     if (!activeSection || !drawerBody || !drawerKicker) return;
     drawerKicker.textContent = getSectionKicker(activeSection);
@@ -190,17 +197,25 @@ export function bootCityInSuperposition(): void {
 
     bindDrawerEvents(drawerBody, {
       onOpenPost: (slug) => {
+        // Clicking any specific blog post zooms the 3D scene directly into that
+        // blog post's floor level AND opens the post cleanly in the CENTER!
         activeSection = 'blog';
         activePostSlug = slug;
+        activeLayout = 'center';
         activeCustomTower = 'blog-tower';
         activeCustomAnchor = null;
         navBtns.forEach((b) => b.classList.toggle('active', b.dataset.section === 'blog'));
-        setCameraPreset('drawer');
+        drawerEl?.classList.add('centered');
+        flyCameraToPose(city.getBlogFloorCameraPose(slug));
         refreshDrawer();
       },
       onBackToBlog: () => {
         activePostSlug = null;
         activeCustomAnchor = null;
+        // Return cleanly to the centered blog list view
+        activeLayout = 'center';
+        drawerEl?.classList.add('centered');
+        setCameraPreset('sideview');
         refreshDrawer();
       },
       onLocateCell: (cellId) => {
@@ -218,6 +233,7 @@ export function bootCityInSuperposition(): void {
   function openDrawer(
     section: SectionId,
     opts?: {
+      layout?: 'center' | 'side';
       postSlug?: string;
       customAnchor?: THREE.Vector3;
       customTower?: TowerFocusId;
@@ -229,19 +245,28 @@ export function bootCityInSuperposition(): void {
 
     activeSection = section;
     activePostSlug = opts?.postSlug ?? null;
+    activeLayout = opts?.layout ?? 'center';
     activeCustomAnchor = opts?.customAnchor ?? null;
     activeCustomTower = opts?.customTower ?? null;
 
     navBtns.forEach((b) => b.classList.toggle('active', b.dataset.section === section));
+    drawerEl?.classList.toggle('centered', activeLayout === 'center');
     refreshDrawer();
     drawerEl?.classList.add('open');
 
-    // LINKS & HOBBIES live in the lower Swarm -> pivot camera cleanly to the underside!
-    // CV & BLOG live in the upper City -> shift isometric city left!
-    if (section === 'links' || section === 'hobbies') {
-      setCameraPreset('drawer-swarm');
-    } else {
+    // Camera choreography:
+    // - Specific blog post -> zoom directly into that exact building floor!
+    // - LINKS / HOBBIES -> pivot down to the underside swarm!
+    // - Side-docked district drawer -> shift isometric city left with leader line!
+    // - Centered CV/BLOG group modal -> frame the city cleanly behind it!
+    if (section === 'blog' && activePostSlug) {
+      flyCameraToPose(city.getBlogFloorCameraPose(activePostSlug));
+    } else if (section === 'links' || section === 'hobbies') {
+      setCameraPreset(activeLayout === 'side' ? 'drawer-swarm' : 'swarm');
+    } else if (activeLayout === 'side') {
       setCameraPreset('drawer');
+    } else {
+      setCameraPreset('isometric');
     }
   }
 
@@ -260,8 +285,11 @@ export function bootCityInSuperposition(): void {
     btn.addEventListener('click', () => {
       const sec = btn.dataset.section as SectionId | undefined;
       if (!sec) return;
-      if (activeSection === sec && !activePostSlug) closeDrawer();
-      else openDrawer(sec);
+      if (activeSection === sec && !activePostSlug && activeLayout === 'center') {
+        closeDrawer();
+      } else {
+        openDrawer(sec, { layout: 'center' });
+      }
     });
   });
 
@@ -403,6 +431,10 @@ export function bootCityInSuperposition(): void {
     if (moved > 6) return;
     if (activeSection) return;
 
+    pointerNdc.set(
+      (e.clientX / window.innerWidth) * 2 - 1,
+      -(e.clientY / window.innerHeight) * 2 + 1,
+    );
     raycaster.setFromCamera(pointerNdc, camera);
 
     // 1. Idea Cells
@@ -447,13 +479,24 @@ export function bootCityInSuperposition(): void {
         | undefined;
       if (meta) {
         if (meta.type === 'blog-post' && meta.slug) {
+          // Clicking an individual blog floor zooms into that level & opens the post CENTERED!
           openDrawer('blog', {
+            layout: 'center',
             postSlug: meta.slug,
             customAnchor: meta.anchor.clone(),
             customTower: 'blog-tower',
           });
+        } else if (meta.type === 'district-group' && meta.section) {
+          // Clicking the wider street block / ground area opens the group list on the RIGHT SIDE!
+          openDrawer(meta.section, {
+            layout: 'side',
+            customAnchor: meta.anchor.clone(),
+            customTower: meta.towerId,
+          });
         } else {
+          // Clicking a CV building opens the CV drawer on the RIGHT SIDE with leader line!
           openDrawer('cv', {
+            layout: 'side',
             customAnchor: meta.anchor.clone(),
             customTower: meta.towerId,
           });
@@ -492,8 +535,15 @@ export function bootCityInSuperposition(): void {
   const projVec = new THREE.Vector3();
 
   function updateOverlays(focusedTower: TowerFocusId | null) {
-    // 1. Live dotted yellow leader line from highlighted 3D tower OR swarm -> Warm Paper Drawer!
-    if (activeSection && drawerEl && leaderSvg && leaderLine && leaderDot) {
+    // 1. Live dotted yellow leader line ONLY in right-side ('side') drawer mode!
+    if (
+      activeSection &&
+      activeLayout === 'side' &&
+      drawerEl &&
+      leaderSvg &&
+      leaderLine &&
+      leaderDot
+    ) {
       const isSwarmDrawer = activeSection === 'links' || activeSection === 'hobbies';
       const anchor = activeCustomAnchor
         ? activeCustomAnchor.clone()
