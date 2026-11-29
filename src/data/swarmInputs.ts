@@ -1,4 +1,10 @@
-export type InputCategory = 'BOOK' | 'YOUTUBE' | 'ARTICLE' | 'HOBBY';
+export type InputCategory =
+  | 'BOOK'
+  | 'YOUTUBE'
+  | 'ARTICLE'
+  | 'PODCAST'
+  | 'MUSIC'
+  | 'HOBBY';
 
 export interface SwarmInputItem {
   id: string;
@@ -9,11 +15,9 @@ export interface SwarmInputItem {
   fedInto: string;
   note: string;
   color: 'cobalt' | 'pink' | 'yellow' | 'paper';
-  coreType: 'nucleus' | 'cube' | 'hex';
   /** 3D position beneath the city platform */
   pos: [number, number, number];
   radius: number;
-  /** Whether to show a subtle floating category tag even when not selected */
   featured?: boolean;
 }
 
@@ -27,9 +31,8 @@ export const SWARM_INPUTS: SwarmInputItem[] = [
     fedInto: 'NANOTECH & CV SPIRE',
     note: 'The founding vision of molecular nanotechnology—how bottom-up self-assembly builds macro structures.',
     color: 'yellow',
-    coreType: 'nucleus',
     pos: [0.3, -3.55, 1.4],
-    radius: 0.72,
+    radius: 0.78,
     featured: true,
   },
   {
@@ -41,9 +44,8 @@ export const SWARM_INPUTS: SwarmInputItem[] = [
     fedInto: 'QUANTUM EXCHANGE & SUPERPOSITION',
     note: 'Intuitive geometric look at state vectors, interference, and why quantum algorithms feel magical.',
     color: 'pink',
-    coreType: 'cube',
     pos: [-3.1, -3.4, 0.9],
-    radius: 0.68,
+    radius: 0.74,
     featured: true,
   },
   {
@@ -55,23 +57,21 @@ export const SWARM_INPUTS: SwarmInputItem[] = [
     fedInto: 'AGE 22 // QUANTUM LAB',
     note: 'Exchange semester bible on qubits, entanglement, and thinking in probability amplitudes.',
     color: 'cobalt',
-    coreType: 'nucleus',
     pos: [-5.6, -3.2, 0.4],
-    radius: 0.64,
+    radius: 0.7,
     featured: true,
   },
   {
-    id: 'creative-coding-hobby',
-    category: 'HOBBY',
-    year: 2023,
-    title: 'GLSL SHADERS & GENERATIVE ART',
-    source: 'Late-Night Experiments',
-    fedInto: 'CITY VISUAL ENGINE',
-    note: 'Playing with raymarching, cel-shading, and particle swarms just to see what the GPU can paint.',
+    id: 'dwarkesh-podcast',
+    category: 'PODCAST',
+    year: 2025,
+    title: 'DEEP TECH & FRONTIER SCIENCE',
+    source: 'Podcast Episodes',
+    fedInto: 'FUTURE // SUPERPOSITION HOUSES',
+    note: 'Long-form conversations with physicists, AI researchers, and builders shaping the next decade.',
     color: 'yellow',
-    coreType: 'nucleus',
     pos: [4.7, -3.35, 0.8],
-    radius: 0.62,
+    radius: 0.72,
     featured: true,
   },
   {
@@ -83,9 +83,8 @@ export const SWARM_INPUTS: SwarmInputItem[] = [
     fedInto: 'BLOG // DISPATCH SQ',
     note: 'Why personal websites should feel like architectural spaces you step into rather than sterile templates.',
     color: 'cobalt',
-    coreType: 'hex',
-    pos: [-1.45, -3.9, -0.8],
-    radius: 0.56,
+    pos: [-1.45, -3.95, -0.7],
+    radius: 0.64,
   },
   {
     id: 'veritasium-physics',
@@ -96,36 +95,33 @@ export const SWARM_INPUTS: SwarmInputItem[] = [
     fedInto: 'FUTURE // SUPERPOSITION HOUSES',
     note: 'Many-worlds interpretation & decoherence—sparked the idea of future skills hovering in superposition.',
     color: 'pink',
-    coreType: 'nucleus',
-    pos: [2.25, -3.85, 0.5],
-    radius: 0.58,
+    pos: [2.35, -3.85, 0.5],
+    radius: 0.66,
     featured: true,
   },
   {
-    id: 'design-of-everyday-things',
-    category: 'BOOK',
-    year: 2021,
-    title: 'THE DESIGN OF EVERYDAY THINGS',
-    source: 'Don Norman',
-    fedInto: 'CV // CAREER AVE',
-    note: 'Foundational mental models for affordances, signifiers, and tactile interfaces that explain themselves.',
+    id: 'ambient-coding-playlist',
+    category: 'MUSIC',
+    year: 2024,
+    title: 'LATE-NIGHT SYNTH & AMBIENT',
+    source: 'Curated Soundtrack',
+    fedInto: 'FLOW STATE & CREATIVE CODING',
+    note: 'Modular synth records and atmospheric electronic albums that fuel late-night building sessions.',
     color: 'paper',
-    coreType: 'nucleus',
-    pos: [-4.4, -4.3, -1.2],
-    radius: 0.52,
+    pos: [-4.4, -4.35, -1.1],
+    radius: 0.62,
   },
   {
-    id: 'astrophysics-hobby',
+    id: 'creative-coding-hobby',
     category: 'HOBBY',
-    year: 2022,
-    title: 'ORBITAL MECHANICS & SPACE',
-    source: 'Personal Obsession',
-    fedInto: 'BLOCK 01 // FOUNDATIONS',
-    note: 'From Powers of Ten to Hohmann transfers—fascinated by scale, gravity wells, and telemetry UI.',
+    year: 2023,
+    title: 'GLSL SHADERS & GENERATIVE ART',
+    source: 'Personal Craft',
+    fedInto: 'CITY VISUAL ENGINE',
+    note: 'Playing with cel-shading, quantum shaders, and particle swarms just to see what the GPU can paint.',
     color: 'pink',
-    coreType: 'hex',
-    pos: [6.2, -3.9, -0.7],
-    radius: 0.5,
+    pos: [6.2, -3.9, -0.5],
+    radius: 0.62,
   },
   {
     id: 'thinking-in-systems',
@@ -136,9 +132,8 @@ export const SWARM_INPUTS: SwarmInputItem[] = [
     fedInto: 'CV // ARCHITECTURE',
     note: 'Feedback loops, stocks, and flows—the direct inspiration for modeling this site as Inputs → Outputs.',
     color: 'cobalt',
-    coreType: 'cube',
-    pos: [3.35, -4.45, -1.3],
-    radius: 0.5,
+    pos: [3.45, -4.5, -1.2],
+    radius: 0.58,
   },
   {
     id: 'powers-of-ten-film',
@@ -149,9 +144,8 @@ export const SWARM_INPUTS: SwarmInputItem[] = [
     fedInto: 'MACRO ↔ NANO ZOOM',
     note: 'Nine minutes that permanently rewired how I think about zoom, scale, and storytelling.',
     color: 'yellow',
-    coreType: 'hex',
-    pos: [-6.6, -4.05, -0.9],
-    radius: 0.46,
+    pos: [-6.6, -4.15, -0.8],
+    radius: 0.56,
   },
   {
     id: 'bionic-architecture',
@@ -162,21 +156,19 @@ export const SWARM_INPUTS: SwarmInputItem[] = [
     fedInto: 'AGE 22 // SITE 02',
     note: 'Cities designed as living, modular organisms whose cells plug in and evolve over decades.',
     color: 'cobalt',
-    coreType: 'nucleus',
-    pos: [-0.9, -4.65, 1.9],
-    radius: 0.48,
+    pos: [-0.85, -4.7, 1.85],
+    radius: 0.58,
   },
   {
-    id: 'hardware-tinkering',
-    category: 'HOBBY',
+    id: 'synth-podcast',
+    category: 'PODCAST',
     year: 2023,
-    title: 'SYNTHS & TACTILE HARDWARE',
-    source: 'Side Craft',
+    title: 'DESIGN & HARDWARE STORIES',
+    source: 'Podcast',
     fedInto: 'INTERACTIVE CONTROLS',
-    note: 'Love for physical dials, oscilloscopes, and interfaces that feel like precision instruments.',
+    note: 'Stories behind iconic industrial design, tactile instruments, and playful software.',
     color: 'pink',
-    coreType: 'cube',
-    pos: [1.3, -4.7, -1.7],
-    radius: 0.46,
+    pos: [1.3, -4.75, -1.5],
+    radius: 0.56,
   },
 ];

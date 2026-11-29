@@ -67,6 +67,7 @@ export interface CitySceneHandle {
     activeFilter: InputCategory | 'ALL',
     selectedCellId: string | null,
     hoveredCellId: string | null,
+    cameraQuaternion: THREE.Quaternion,
   ) => void;
   setDimmed: (dim: boolean) => void;
 }
@@ -446,6 +447,7 @@ export function buildCityScene(): CitySceneHandle {
     activeFilter: InputCategory | 'ALL',
     selectedCellId: string | null,
     hoveredCellId: string | null,
+    cameraQuaternion: THREE.Quaternion,
   ) {
     dimCurrent += (dimTarget - dimCurrent) * Math.min(1, dt * 6);
     archMat.uniforms.uDimFactor.value = dimCurrent;
@@ -487,7 +489,15 @@ export function buildCityScene(): CitySceneHandle {
     }
 
     // Update living idea cell swarm & rising beams
-    swarm.update(elapsed, dt, year, activeFilter, selectedCellId, hoveredCellId);
+    swarm.update(
+      elapsed,
+      dt,
+      year,
+      activeFilter,
+      selectedCellId,
+      hoveredCellId,
+      cameraQuaternion,
+    );
   }
 
   function setDimmed(dim: boolean) {

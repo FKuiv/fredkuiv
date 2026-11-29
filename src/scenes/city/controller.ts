@@ -294,7 +294,15 @@ export function bootCityInSuperposition(): void {
     }
 
     controls.update();
-    city.update(elapsed, dt, year, activeFilter, selectedCellId, hoveredCellId);
+    city.update(
+      elapsed,
+      dt,
+      year,
+      activeFilter,
+      selectedCellId,
+      hoveredCellId,
+      camera.quaternion,
+    );
     composer.render();
     updateCellOverlay();
   }
