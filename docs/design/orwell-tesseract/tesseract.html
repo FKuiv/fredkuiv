@@ -1,0 +1,2668 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FRED KUIV* — Concept 02: The Tesseract</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Medula+One&family=Sofia+Sans+Condensed:wght@400;600;700&family=Sofia+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --pink: #FF4F9A;
+      --yellow: #FFE347;
+      --cobalt: #2146E8;
+      --paper: #FFF8E9;
+      --ink: #191719;
+      --dark-secondary: #BFB4BA;
+      --dark-wire: #99ACFF;
+      --dark-divider: #514951;
+      --light-secondary: #60545D;
+      --light-divider: #BFB2A5;
+
+      --font-display: 'Medula One', Impact, sans-serif;
+      --font-cond: 'Sofia Sans Condensed', system-ui, sans-serif;
+      --font-body: 'Sofia Sans', system-ui, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--ink);
+      color: var(--paper);
+      font-family: var(--font-body);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+    }
+
+    /* ==================== ACT 1: INTRO OVERLAYS ==================== */
+    #intro-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: opacity 0.35s ease;
+    }
+
+    #intro-layer.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .intro-title {
+      font-family: var(--font-display);
+      font-size: clamp(3.2rem, 8.5vw, 7.2rem);
+      letter-spacing: 0.04em;
+      line-height: 0.95;
+      color: var(--yellow);
+      text-shadow: 5px 5px 0 var(--ink), 9px 9px 0 var(--pink);
+      text-align: center;
+      padding: 0 24px;
+      transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.5s ease;
+      will-change: transform, opacity;
+    }
+
+    .intro-title .dot {
+      color: var(--pink);
+    }
+
+    .intro-title.departing {
+      opacity: 0;
+      transform: scale(1.65);
+    }
+
+    .intro-skip {
+      position: fixed;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-family: var(--font-cond);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--dark-secondary);
+      background: rgba(25, 23, 25, 0.72);
+      border: 1.5px solid var(--dark-divider);
+      padding: 6px 14px;
+      transition: color 0.2s, border-color 0.2s;
+    }
+
+    #intro-layer:hover .intro-skip {
+      color: var(--yellow);
+      border-color: var(--yellow);
+    }
+
+    /* Comic Burst ("SHOOSH!") */
+    #comic-burst {
+      position: fixed;
+      inset: 0;
+      z-index: 45;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transform: scale(0.35) rotate(-8deg);
+      transition: opacity 0.12s ease, transform 0.22s cubic-bezier(0.18, 1.35, 0.32, 1);
+    }
+
+    #comic-burst.active {
+      opacity: 1;
+      transform: scale(1.06) rotate(-3deg);
+    }
+
+    #comic-burst.exit {
+      opacity: 0;
+      transform: scale(1.9) rotate(5deg);
+      transition: opacity 0.22s ease, transform 0.25s ease-in;
+    }
+
+    .burst-svg-wrap {
+      position: relative;
+      width: min(560px, 86vw);
+      height: min(320px, 50vw);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .burst-svg-wrap svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      filter: drop-shadow(10px 10px 0 var(--pink)) drop-shadow(-6px -5px 0 var(--cobalt));
+    }
+
+    .burst-word {
+      position: relative;
+      z-index: 2;
+      font-family: var(--font-display);
+      font-size: clamp(4.2rem, 11vw, 8.2rem);
+      letter-spacing: 0.06em;
+      color: var(--ink);
+      text-shadow: 4px 4px 0 var(--paper);
+      transform: rotate(-4deg);
+    }
+
+    /* ==================== DIEGETIC 3D HERO TAGS ==================== */
+    #diegetic-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.6s ease;
+    }
+
+    #diegetic-layer.visible {
+      opacity: 1;
+    }
+
+    .hero-tag {
+      position: absolute;
+      left: 0;
+      top: 0;
+      pointer-events: auto;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px 5px 9px;
+      background: var(--paper);
+      color: var(--ink);
+      border: 2px solid var(--ink);
+      box-shadow: 4px 4px 0 var(--pink);
+      font-family: var(--font-cond);
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      transform: translate(-50%, -50%);
+      transition: background 0.18s ease, box-shadow 0.18s ease, color 0.18s ease, opacity 0.22s ease;
+      will-change: transform, opacity;
+    }
+
+    .hero-tag::before {
+      content: '';
+      width: 8px;
+      height: 8px;
+      background: var(--pink);
+      border: 1.5px solid var(--ink);
+      display: inline-block;
+      transition: background 0.18s ease, transform 0.18s ease;
+    }
+
+    .hero-tag .tag-num {
+      color: var(--cobalt);
+      font-weight: 700;
+    }
+
+    .hero-tag:hover,
+    .hero-tag.hovered {
+      background: var(--yellow);
+      color: var(--ink);
+      box-shadow: 6px 6px 0 var(--cobalt);
+    }
+
+    .hero-tag:hover::before,
+    .hero-tag.hovered::before {
+      background: var(--cobalt);
+      transform: rotate(45deg);
+    }
+
+    .hero-tag.dimmed {
+      opacity: 0.12 !important;
+      pointer-events: none;
+    }
+
+    /* ==================== MINIMAL HUD ==================== */
+    #hud {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.65s ease;
+    }
+
+    #hud.visible {
+      opacity: 1;
+    }
+
+    /* Top-left wordmark */
+    .brand-mark {
+      position: fixed;
+      top: 22px;
+      left: 26px;
+      pointer-events: auto;
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-family: var(--font-display);
+      font-size: clamp(1.9rem, 3vw, 2.5rem);
+      letter-spacing: 0.05em;
+      color: var(--paper);
+      line-height: 1;
+      text-shadow: 3px 3px 0 var(--ink), 5px 5px 0 rgba(33, 70, 232, 0.75);
+      transition: transform 0.16s ease, color 0.16s ease;
+    }
+
+    .brand-mark .star {
+      color: var(--pink);
+      display: inline-block;
+      transition: transform 0.25s ease;
+    }
+
+    .brand-mark:hover {
+      color: var(--yellow);
+      transform: translate(-1px, -1px);
+    }
+
+    .brand-mark:hover .star {
+      transform: rotate(90deg) scale(1.15);
+    }
+
+    /* Top-right nav */
+    .top-nav {
+      position: fixed;
+      top: 24px;
+      right: 26px;
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(25, 23, 25, 0.86);
+      border: 2px solid var(--dark-divider);
+      padding: 5px 10px;
+      backdrop-filter: blur(6px);
+    }
+
+    .nav-btn {
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-family: var(--font-cond);
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--paper);
+      padding: 4px 8px;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+
+    .nav-btn:hover {
+      color: var(--ink);
+      background: var(--yellow);
+    }
+
+    .nav-btn.active {
+      color: var(--ink);
+      background: var(--pink);
+    }
+
+    .nav-sep {
+      color: var(--dark-divider);
+      font-family: var(--font-cond);
+      font-size: 13px;
+      user-select: none;
+    }
+
+    .replay-btn {
+      background: var(--ink);
+      color: var(--yellow);
+      border: 2px solid var(--yellow);
+      box-shadow: 3px 3px 0 var(--pink);
+      font-family: var(--font-cond);
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      padding: 7px 12px;
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .replay-btn:hover {
+      background: var(--yellow);
+      color: var(--ink);
+      transform: translate(-1px, -1px);
+      box-shadow: 4px 4px 0 var(--cobalt);
+    }
+
+    /* Bottom-left concept switcher */
+    .concept-switch {
+      position: fixed;
+      bottom: 22px;
+      left: 26px;
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      font-family: var(--font-cond);
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--dark-wire);
+      background: rgba(25, 23, 25, 0.85);
+      border: 1.5px solid var(--dark-divider);
+      padding: 7px 13px;
+      transition: color 0.16s, border-color 0.16s, background 0.16s, box-shadow 0.16s;
+    }
+
+    .concept-switch:hover {
+      color: var(--ink);
+      background: var(--yellow);
+      border-color: var(--ink);
+      box-shadow: 4px 4px 0 var(--pink);
+    }
+
+    /* Bottom-center timeline scrubber */
+    .scrubber-wrap {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      background: rgba(25, 23, 25, 0.86);
+      border: 2px solid var(--dark-divider);
+      padding: 8px 18px 10px;
+      backdrop-filter: blur(6px);
+      min-width: min(360px, 76vw);
+    }
+
+    .scrubber-meta {
+      width: 100%;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      font-family: var(--font-cond);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--dark-secondary);
+    }
+
+    .scrubber-year-now {
+      font-family: var(--font-display);
+      font-size: 22px;
+      letter-spacing: 0.08em;
+      color: var(--yellow);
+      line-height: 1;
+    }
+
+    .scrubber-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .scrubber-end {
+      font-family: var(--font-cond);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      color: var(--paper);
+    }
+
+    input[type="range"].time-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      flex: 1;
+      height: 6px;
+      background: linear-gradient(90deg, var(--cobalt) 0%, var(--pink) 65%, var(--yellow) 100%);
+      border: 1.5px solid var(--ink);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"].time-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      background: var(--yellow);
+      border: 2px solid var(--ink);
+      box-shadow: 2px 2px 0 var(--pink);
+      cursor: grab;
+      transition: transform 0.12s ease;
+    }
+
+    input[type="range"].time-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+    }
+
+    input[type="range"].time-slider::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      background: var(--yellow);
+      border: 2px solid var(--ink);
+      border-radius: 0;
+      box-shadow: 2px 2px 0 var(--pink);
+      cursor: grab;
+    }
+
+    /* Bottom-right subtle coordinates / memory caption */
+    .memory-readout {
+      position: fixed;
+      bottom: 22px;
+      right: 26px;
+      pointer-events: none;
+      text-align: right;
+      font-family: var(--font-cond);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--dark-secondary);
+      line-height: 1.45;
+    }
+
+    .memory-readout strong {
+      color: var(--pink);
+      font-weight: 700;
+    }
+
+    /* ==================== FACTORY POP CONTENT DRAWER ==================== */
+    #drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 28;
+      background: rgba(25, 23, 25, 0.38);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+    }
+
+    #drawer-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    #content-drawer {
+      position: fixed;
+      top: 24px;
+      right: 24px;
+      bottom: 24px;
+      width: min(620px, calc(100vw - 32px));
+      z-index: 32;
+      background: var(--paper);
+      color: var(--ink);
+      border: 2.5px solid var(--ink);
+      box-shadow: 10px 10px 0 var(--pink);
+      display: flex;
+      flex-direction: column;
+      transform: translateX(calc(100% + 48px));
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease;
+      user-select: text;
+    }
+
+    #content-drawer.cobalt-shadow {
+      box-shadow: 10px 10px 0 var(--cobalt);
+    }
+
+    #content-drawer.open {
+      transform: translateX(0);
+    }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 24px 16px;
+      border-bottom: 2px solid var(--ink);
+      background: var(--yellow);
+      background-image: radial-gradient(rgba(25, 23, 25, 0.14) 1.2px, transparent 1.2px);
+      background-size: 8px 8px;
+      flex-shrink: 0;
+    }
+
+    .drawer-kicker {
+      font-family: var(--font-cond);
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--ink);
+      background: var(--paper);
+      border: 1.5px solid var(--ink);
+      padding: 3px 9px;
+      display: inline-block;
+      margin-bottom: 4px;
+    }
+
+    .drawer-title {
+      font-family: var(--font-display);
+      font-size: clamp(2.2rem, 4.5vw, 3.1rem);
+      letter-spacing: 0.03em;
+      line-height: 0.95;
+      color: var(--ink);
+    }
+
+    .drawer-close {
+      width: 42px;
+      height: 42px;
+      background: var(--paper);
+      color: var(--ink);
+      border: 2px solid var(--ink);
+      box-shadow: 3px 3px 0 var(--ink);
+      font-family: var(--font-cond);
+      font-weight: 700;
+      font-size: 24px;
+      line-height: 1;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: background 0.15s, color 0.15s, transform 0.15s;
+      flex-shrink: 0;
+    }
+
+    .drawer-close:hover {
+      background: var(--pink);
+      color: var(--ink);
+      transform: translate(-1px, -1px);
+    }
+
+    .drawer-body {
+      padding: 26px 28px 34px;
+      overflow-y: auto;
+      flex: 1;
+      font-family: var(--font-body);
+      font-size: 18px;
+      line-height: 1.62;
+      color: var(--ink);
+    }
+
+    .drawer-body p {
+      margin-bottom: 16px;
+      max-width: 64ch;
+    }
+
+    .drawer-body a {
+      color: var(--cobalt);
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      text-decoration-thickness: 2px;
+    }
+
+    .drawer-body a:hover {
+      background: var(--yellow);
+      color: var(--ink);
+    }
+
+    .pop-lead {
+      font-size: 20px;
+      font-weight: 600;
+      line-height: 1.48;
+      margin-bottom: 20px;
+      padding-left: 14px;
+      border-left: 5px solid var(--pink);
+    }
+
+    .fact-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin: 20px 0 22px;
+    }
+
+    .fact-card {
+      background: #FFFFFF;
+      border: 2px solid var(--ink);
+      box-shadow: 4px 4px 0 var(--cobalt);
+      padding: 12px 14px;
+    }
+
+    .fact-card:nth-child(even) {
+      box-shadow: 4px 4px 0 var(--pink);
+    }
+
+    .fact-label {
+      font-family: var(--font-cond);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--light-secondary);
+      margin-bottom: 2px;
+    }
+
+    .fact-val {
+      font-family: var(--font-cond);
+      font-size: 19px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 14px 0 20px;
+    }
+
+    .pop-tag {
+      font-family: var(--font-cond);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border: 1.5px solid var(--ink);
+      background: var(--paper);
+      color: var(--ink);
+    }
+
+    .pop-tag.pink { background: var(--pink); }
+    .pop-tag.yellow { background: var(--yellow); }
+    .pop-tag.cobalt { background: var(--cobalt); color: var(--paper); }
+
+    /* Blog cards */
+    .post-card {
+      border: 2px solid var(--ink);
+      background: #FFFFFF;
+      box-shadow: 5px 5px 0 var(--ink);
+      padding: 18px 20px;
+      margin-bottom: 18px;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .post-card:hover {
+      transform: translate(-2px, -2px);
+      box-shadow: 7px 7px 0 var(--pink);
+    }
+
+    .post-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-family: var(--font-cond);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--light-secondary);
+      margin-bottom: 8px;
+    }
+
+    .post-badge {
+      background: var(--cobalt);
+      color: var(--paper);
+      padding: 2px 8px;
+      border: 1.5px solid var(--ink);
+    }
+
+    .post-card:nth-child(2) .post-badge {
+      background: var(--pink);
+      color: var(--ink);
+    }
+
+    .post-card:nth-child(3) .post-badge {
+      background: var(--yellow);
+      color: var(--ink);
+    }
+
+    .post-title {
+      font-family: var(--font-cond);
+      font-weight: 700;
+      font-size: 25px;
+      line-height: 1.15;
+      color: var(--ink);
+      margin-bottom: 8px;
+    }
+
+    .post-excerpt {
+      font-size: 17px;
+      line-height: 1.58;
+      color: var(--ink);
+      margin-bottom: 0 !important;
+    }
+
+    /* Work timeline */
+    .timeline-list {
+      position: relative;
+      padding-left: 24px;
+      border-left: 3px solid var(--ink);
+      margin: 12px 0 18px 6px;
+    }
+
+    .timeline-item {
+      position: relative;
+      margin-bottom: 24px;
+    }
+
+    .timeline-item:last-child {
+      margin-bottom: 6px;
+    }
+
+    .timeline-item::before {
+      content: '';
+      position: absolute;
+      left: -33px;
+      top: 5px;
+      width: 14px;
+      height: 14px;
+      background: var(--pink);
+      border: 2px solid var(--ink);
+    }
+
+    .timeline-item:nth-child(even)::before {
+      background: var(--yellow);
+    }
+
+    .timeline-year {
+      font-family: var(--font-cond);
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--cobalt);
+      margin-bottom: 2px;
+    }
+
+    .timeline-role {
+      font-family: var(--font-cond);
+      font-weight: 700;
+      font-size: 23px;
+      line-height: 1.15;
+      color: var(--ink);
+      margin-bottom: 6px;
+    }
+
+    .timeline-desc {
+      font-size: 17px;
+      line-height: 1.58;
+      margin-bottom: 0 !important;
+    }
+
+    /* Contact form */
+    .signal-form {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 18px;
+      padding: 18px;
+      background: #FFFFFF;
+      border: 2px solid var(--ink);
+      box-shadow: 5px 5px 0 var(--cobalt);
+    }
+
+    .signal-form label {
+      font-family: var(--font-cond);
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .signal-form input,
+    .signal-form textarea {
+      width: 100%;
+      font-family: var(--font-body);
+      font-size: 16px;
+      padding: 10px 12px;
+      background: var(--paper);
+      color: var(--ink);
+      border: 2px solid var(--ink);
+      outline: none;
+    }
+
+    .signal-form input:focus,
+    .signal-form textarea:focus {
+      background: #FFFFFF;
+      box-shadow: 3px 3px 0 var(--pink);
+    }
+
+    .signal-submit {
+      align-self: flex-start;
+      background: var(--cobalt);
+      color: var(--paper);
+      border: 2px solid var(--ink);
+      box-shadow: 4px 4px 0 var(--ink);
+      font-family: var(--font-cond);
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      padding: 10px 20px;
+      cursor: pointer;
+      transition: transform 0.14s, background 0.14s, color 0.14s;
+    }
+
+    .signal-submit:hover {
+      background: var(--pink);
+      color: var(--ink);
+      transform: translate(-1px, -1px);
+    }
+
+    .signal-status {
+      font-family: var(--font-cond);
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: 0.08em;
+      color: var(--cobalt);
+      min-height: 22px;
+    }
+
+    .drawer-footer {
+      padding: 12px 24px;
+      border-top: 2px solid var(--ink);
+      background: var(--paper);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-cond);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--light-secondary);
+      flex-shrink: 0;
+    }
+
+    .drawer-footer button {
+      background: none;
+      border: none;
+      color: var(--cobalt);
+      font-family: var(--font-cond);
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+
+    @media (max-width: 780px) {
+      .brand-mark { top: 14px; left: 16px; }
+      .top-nav { top: 14px; right: 16px; gap: 6px; }
+      .nav-links { padding: 4px 6px; }
+      .nav-btn { font-size: 12px; padding: 3px 5px; }
+      .replay-btn { font-size: 11px; padding: 5px 8px; }
+      .concept-switch { bottom: 92px; left: 16px; font-size: 11px; padding: 5px 9px; }
+      .memory-readout { display: none; }
+      .scrubber-wrap { bottom: 14px; min-width: calc(100vw - 32px); padding: 6px 14px 8px; }
+      #content-drawer { top: 12px; right: 12px; bottom: 12px; width: calc(100vw - 24px); }
+      .fact-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+
+  <!-- ACT 1: INTRO OVERLAY -->
+  <div id="intro-layer" role="button" tabindex="0" aria-label="Skip black hole intro">
+    <h1 class="intro-title" id="intro-title">Loading the fun<span class="dot">.</span></h1>
+    <div class="intro-skip">Click or press any key to skip</div>
+  </div>
+
+  <!-- COMIC TRANSITION BURST -->
+  <div id="comic-burst" aria-hidden="true">
+    <div class="burst-svg-wrap">
+      <svg viewBox="0 0 560 320" preserveAspectRatio="none">
+        <polygon
+          points="280,8 326,64 416,20 404,96 520,76 456,144 552,188 450,210 502,286 392,248 368,312 290,260 222,314 198,248 86,294 128,214 16,198 106,146 38,80 156,100 144,24 234,68"
+          fill="#FFE347"
+          stroke="#191719"
+          stroke-width="8"
+          stroke-linejoin="miter"
+        />
+      </svg>
+      <span class="burst-word">SHOOSH!</span>
+    </div>
+  </div>
+
+  <!-- 3D-ANCHORED DIEGETIC TAGS -->
+  <div id="diegetic-layer" aria-label="Tesseract destinations">
+    <button class="hero-tag" data-section="about"><span class="tag-num">01</span> ABOUT</button>
+    <button class="hero-tag" data-section="blog"><span class="tag-num">02</span> BLOG</button>
+    <button class="hero-tag" data-section="work"><span class="tag-num">03</span> WORK</button>
+    <button class="hero-tag" data-section="contact"><span class="tag-num">04</span> CONTACT</button>
+  </div>
+
+  <!-- MINIMAL HUD -->
+  <div id="hud">
+    <button class="brand-mark" id="brand-home" title="Return to the Tesseract">FRED KUIV<span class="star">*</span></button>
+
+    <nav class="top-nav" aria-label="Primary navigation">
+      <div class="nav-links">
+        <button class="nav-btn" data-section="about">ABOUT</button>
+        <span class="nav-sep">·</span>
+        <button class="nav-btn" data-section="blog">BLOG</button>
+        <span class="nav-sep">·</span>
+        <button class="nav-btn" data-section="work">WORK</button>
+        <span class="nav-sep">·</span>
+        <button class="nav-btn" data-section="contact">CONTACT</button>
+      </div>
+      <button class="replay-btn" id="replay-fall">REPLAY FALL</button>
+    </nav>
+
+    <a class="concept-switch" href="./1984-room.html">← 01 · 1984 ROOM</a>
+
+    <div class="scrubber-wrap" aria-label="Timeline corridor scrubber">
+      <div class="scrubber-meta">
+        <span>TIME CORRIDOR</span>
+        <span class="scrubber-year-now" id="year-display">2010</span>
+        <span>SCROLL / DRAG</span>
+      </div>
+      <div class="scrubber-row">
+        <span class="scrubber-end">2009</span>
+        <input type="range" class="time-slider" id="time-slider" min="0" max="1000" value="60" aria-label="Scrub year from 2009 to 2026" />
+        <span class="scrubber-end">2026</span>
+      </div>
+    </div>
+
+    <div class="memory-readout" id="memory-readout">
+      <div>SECTOR <strong id="sector-label">2009 · FIRST CODE</strong></div>
+      <div>CLICK ANY HERO CELL TO WARP</div>
+    </div>
+  </div>
+
+  <!-- FACTORY POP CONTENT DRAWER -->
+  <div id="drawer-backdrop"></div>
+  <aside id="content-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+    <div class="drawer-header">
+      <div>
+        <div class="drawer-kicker" id="drawer-kicker">MEMORY CELL // 01</div>
+        <h2 class="drawer-title" id="drawer-title">ABOUT FRED</h2>
+      </div>
+      <button class="drawer-close" id="drawer-close" aria-label="Close panel">×</button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+    <div class="drawer-footer">
+      <span>ESC TO EXIT WARP</span>
+      <button id="drawer-return">RETURN TO CORRIDOR →</button>
+    </div>
+  </aside>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+    import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+    // =========================================================================
+    // 1. CONSTANTS, PALETTE & REDUCED MOTION
+    // =========================================================================
+    const PALETTE = {
+      pink: 0xFF4F9A,
+      yellow: 0xFFE347,
+      cobalt: 0x2146E8,
+      paper: 0xFFF8E9,
+      ink: 0x191719,
+      darkSecondary: 0xBFB4BA,
+      darkWire: 0x99ACFF,
+      darkDivider: 0x514951
+    };
+
+    const HEX = {
+      pink: '#FF4F9A',
+      yellow: '#FFE347',
+      cobalt: '#2146E8',
+      paper: '#FFF8E9',
+      ink: '#191719',
+      darkWire: '#99ACFF'
+    };
+
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // DOM References
+    const canvas = document.getElementById('stage');
+    const introLayer = document.getElementById('intro-layer');
+    const introTitle = document.getElementById('intro-title');
+    const comicBurst = document.getElementById('comic-burst');
+    const diegeticLayer = document.getElementById('diegetic-layer');
+    const hudEl = document.getElementById('hud');
+    const timeSlider = document.getElementById('time-slider');
+    const yearDisplay = document.getElementById('year-display');
+    const sectorLabel = document.getElementById('sector-label');
+    const drawerBackdrop = document.getElementById('drawer-backdrop');
+    const contentDrawer = document.getElementById('content-drawer');
+    const drawerKicker = document.getElementById('drawer-kicker');
+    const drawerTitle = document.getElementById('drawer-title');
+    const drawerBody = document.getElementById('drawer-body');
+    const drawerClose = document.getElementById('drawer-close');
+    const drawerReturn = document.getElementById('drawer-return');
+    const brandHome = document.getElementById('brand-home');
+    const replayBtn = document.getElementById('replay-fall');
+    const navBtns = Array.from(document.querySelectorAll('.nav-btn'));
+    const heroTags = Array.from(document.querySelectorAll('.hero-tag'));
+
+    // =========================================================================
+    // 2. RENDERER & POST-PROCESSING (BEN-DAY HALFTONE + SCREENPRINT RGB OFFSET)
+    // =========================================================================
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: 'high-performance'
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.NoToneMapping;
+
+    const PopArtShader = {
+      uniforms: {
+        tDiffuse: { value: null },
+        uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
+        uTime: { value: 0 },
+        uChromatic: { value: 0.0014 },
+        uHalftone: { value: 0.14 },
+        uGrain: { value: 0.035 },
+        uFlash: { value: 0.0 }
+      },
+      vertexShader: /* glsl */`
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform sampler2D tDiffuse;
+        uniform vec2 uResolution;
+        uniform float uTime;
+        uniform float uChromatic;
+        uniform float uHalftone;
+        uniform float uGrain;
+        uniform float uFlash;
+        varying vec2 vUv;
+
+        float hash12(vec2 p) {
+          vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+          p3 += dot(p3, p3.yzx + 33.33);
+          return fract((p3.x + p3.y) * p3.z);
+        }
+
+        void main() {
+          vec2 centered = vUv - 0.5;
+          float dist = length(centered);
+
+          // Screenprint RGB plate misregistration (radial + slight print-register slant)
+          vec2 dir = normalize(centered + vec2(0.0001));
+          vec2 shiftR = (dir * dist * 1.6 + vec2(0.6, -0.35)) * uChromatic;
+          vec2 shiftB = -(dir * dist * 1.6 + vec2(0.45, 0.4)) * uChromatic;
+
+          float r = texture2D(tDiffuse, clamp(vUv + shiftR, 0.001, 0.999)).r;
+          float g = texture2D(tDiffuse, vUv).g;
+          float b = texture2D(tDiffuse, clamp(vUv + shiftB, 0.001, 0.999)).b;
+          vec3 col = vec3(r, g, b);
+
+          // Rotated 45-degree Ben-Day halftone dot screen in midtones
+          float lum = dot(col, vec3(0.299, 0.587, 0.114));
+          vec2 px = vUv * uResolution;
+          float angle = 0.785398; // 45 deg
+          mat2 rot = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
+          vec2 grid = fract((rot * px) / 6.5) - 0.5;
+          float dotDist = length(grid);
+          float dotRadius = mix(0.36, 0.08, smoothstep(0.08, 0.85, lum));
+          float dotMask = smoothstep(dotRadius + 0.04, dotRadius - 0.04, dotDist);
+          float midBand = smoothstep(0.04, 0.25, lum) * (1.0 - smoothstep(0.72, 0.96, lum));
+          col = mix(col, col * (1.0 - 0.22 * dotMask), uHalftone * midBand);
+
+          // Subtle print paper grain
+          float grain = (hash12(px + fract(uTime * 17.3) * 100.0) - 0.5) * uGrain;
+          col += grain;
+
+          // Subtle warm-charcoal poster vignette
+          float vig = smoothstep(1.02, 0.36, dist);
+          col = mix(vec3(0.098, 0.090, 0.098), col, mix(0.72, 1.0, vig));
+
+          // Climax screenprint flash (warm paper / lemon burst)
+          vec3 flashCol = vec3(1.0, 0.96, 0.82);
+          col = mix(col, flashCol, clamp(uFlash, 0.0, 1.0));
+
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    };
+
+    // =========================================================================
+    // 3. ACT 1 SCENE — GARGANTUA POP-ART BLACK HOLE SHADER
+    // =========================================================================
+    const bhScene = new THREE.Scene();
+    const bhCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+    const bhUniforms = {
+      uTime: { value: 0 },
+      uProgress: { value: 0 },
+      uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) }
+    };
+
+    const bhMaterial = new THREE.ShaderMaterial({
+      uniforms: bhUniforms,
+      depthTest: false,
+      depthWrite: false,
+      vertexShader: /* glsl */`
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = vec4(position.xy, 0.0, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uTime;
+        uniform float uProgress;
+        uniform vec2 uResolution;
+        varying vec2 vUv;
+
+        const vec3 C_INK    = vec3(0.098, 0.090, 0.098); // #191719
+        const vec3 C_PINK   = vec3(1.000, 0.310, 0.604); // #FF4F9A
+        const vec3 C_YELLOW = vec3(1.000, 0.890, 0.278); // #FFE347
+        const vec3 C_COBALT = vec3(0.129, 0.275, 0.910); // #2146E8
+        const vec3 C_PAPER  = vec3(1.000, 0.973, 0.914); // #FFF8E9
+
+        float hash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+
+        // Halftone dot pattern for disk bands
+        float halftone(vec2 p, float freq, float radius) {
+          vec2 g = fract(p * freq) - 0.5;
+          return smoothstep(radius + 0.06, radius - 0.06, length(g));
+        }
+
+        void main() {
+          vec2 aspect = vec2(uResolution.x / max(uResolution.y, 1.0), 1.0);
+          vec2 uv = (vUv - 0.5) * 2.0 * aspect;
+
+          // Accelerating plunge toward the event horizon
+          float plunge = pow(clamp(uProgress, 0.0, 1.0), 2.35);
+          float zoom = mix(2.35, 0.22, plunge);
+          // Slight camera tilt for Interstellar drama
+          float tilt = -0.14 + plunge * 0.22;
+          mat2 rotTilt = mat2(cos(tilt), -sin(tilt), sin(tilt), cos(tilt));
+          vec2 p = (rotTilt * uv) * zoom;
+
+          float r = length(p);
+          float ang = atan(p.y, p.x);
+
+          // Background deep warm charcoal + subtle pop-art star dots
+          vec3 col = C_INK;
+          vec2 starCell = floor(uv * 22.0);
+          vec2 starF = fract(uv * 22.0) - 0.5;
+          float rnd = hash(starCell);
+          if (rnd > 0.91) {
+            float s = smoothstep(0.14, 0.03, length(starF));
+            vec3 starCol = rnd > 0.97 ? C_YELLOW : (rnd > 0.94 ? C_PINK : C_PAPER);
+            col = mix(col, starCol, s * (1.0 - plunge * 0.6));
+          }
+
+          // Event horizon radius
+          float ehR = 0.36;
+
+          // --- GRAVITATIONALLY LENSED UPPER & LOWER ARCHES ---
+          // Bends light over and under the sphere
+          float archRadius = r;
+          float archBand = smoothstep(ehR - 0.01, ehR + 0.025, archRadius) *
+                           (1.0 - smoothstep(ehR + 0.14, ehR + 0.26, archRadius));
+          // Stronger over top and bottom poles, tapering cleanly into the horizontal disk
+          float poleFactor = smoothstep(0.05, 0.55, abs(p.y / max(r, 0.001)));
+          float swirlA = sin(ang * 5.0 - uTime * 3.8 + archRadius * 18.0);
+          float archT = clamp((archRadius - ehR) / 0.23, 0.0, 1.0);
+
+          // Crisp pop-art banded colors in the lensed arch
+          vec3 archCol = C_PAPER;
+          if (archT > 0.18) archCol = C_YELLOW;
+          if (archT > 0.45) archCol = C_PINK;
+          if (archT > 0.72) archCol = C_COBALT;
+          // Halftone texture inside the arch
+          float htArch = halftone(p * 14.0 + vec2(uTime * 0.4, 0.0), 1.0, 0.26);
+          archCol = mix(archCol, C_INK, htArch * 0.22 * smoothstep(0.3, 0.85, archT));
+          // Swirl highlight streak
+          archCol = mix(archCol, C_PAPER, smoothstep(0.65, 0.95, swirlA) * 0.45);
+
+          float archAlpha = archBand * (0.35 + 0.65 * poleFactor);
+          col = mix(col, archCol, clamp(archAlpha, 0.0, 1.0));
+
+          // --- EQUATORIAL ACCRETION DISK (HORIZONTAL SLASH) ---
+          vec2 diskP = vec2(p.x, p.y * 5.2);
+          float dr = length(diskP);
+          float diskMask = smoothstep(ehR - 0.02, ehR + 0.03, dr) *
+                           (1.0 - smoothstep(1.25, 1.48, dr));
+          // Hide back half of equatorial disk behind event horizon
+          float inFront = smoothstep(-0.04, 0.03, -p.y);
+          float outsideEH = smoothstep(ehR - 0.01, ehR + 0.015, r);
+          float diskVis = diskMask * max(outsideEH, inFront);
+
+          float dT = clamp((dr - ehR) / 1.08, 0.0, 1.0);
+          float dAngle = atan(diskP.y, diskP.x);
+          float streak = sin(dAngle * 8.0 - uTime * 5.5 + dr * 16.0);
+          float bandCoord = dT + streak * 0.035;
+
+          // Razor-sharp pop-art posterized bands
+          vec3 diskCol = C_PAPER;
+          if (bandCoord > 0.10) diskCol = C_YELLOW;
+          if (bandCoord > 0.34) diskCol = C_PINK;
+          if (bandCoord > 0.62) diskCol = C_COBALT;
+          if (bandCoord > 0.84) diskCol = C_PAPER;
+
+          // Bold ink band divider lines + Ben-Day dots
+          float inkRing1 = 1.0 - smoothstep(0.0, 0.014, abs(bandCoord - 0.34));
+          float inkRing2 = 1.0 - smoothstep(0.0, 0.014, abs(bandCoord - 0.62));
+          float htDisk = halftone(vec2(p.x * 16.0 - uTime * 2.5, p.y * 28.0), 1.0, 0.28);
+          diskCol = mix(diskCol, C_INK, htDisk * 0.24 * smoothstep(0.2, 0.9, dT));
+          diskCol = mix(diskCol, C_INK, max(inkRing1, inkRing2) * 0.65);
+
+          // --- EVENT HORIZON SPHERE (PITCH BLACK) ---
+          float ehMask = 1.0 - smoothstep(ehR - 0.012, ehR + 0.008, r);
+          // Crisp razor photon ring right on the horizon edge
+          float photonRing = smoothstep(0.022, 0.0, abs(r - ehR));
+
+          // Composite: background + lensed arch -> event horizon -> front disk
+          col = mix(col, vec3(0.04, 0.035, 0.045), ehMask);
+          col = mix(col, C_YELLOW, photonRing * 0.95);
+          col = mix(col, diskCol, diskVis);
+
+          // --- RADIAL COMIC SPEED-LINES ACCELERATING INWARD ---
+          float speedActivation = smoothstep(0.18, 0.95, uProgress);
+          float rays = sin(ang * 42.0 + floor(uTime * 14.0) * 1.7) *
+                       sin(ang * 19.0 - floor(uTime * 9.0) * 2.3);
+          float raySharp = smoothstep(0.58, 0.86, rays);
+          float radialMask = smoothstep(0.16, 0.92, length(uv));
+          float dash = smoothstep(0.15, 0.7, fract(length(uv) * 3.5 - uTime * 4.8));
+          float speedLine = raySharp * radialMask * dash * speedActivation;
+
+          vec3 rayColor = mod(floor(ang * 12.0), 3.0) < 1.0 ? C_YELLOW :
+                          (mod(floor(ang * 12.0), 3.0) < 2.0 ? C_PINK : C_COBALT);
+          col = mix(col, rayColor, speedLine * 0.85);
+
+          // Final plunge tunnel darkening right before SHOOSH!
+          float finalSwallow = smoothstep(0.86, 1.0, uProgress);
+          col = mix(col, C_INK, finalSwallow * 0.55);
+
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    });
+
+    const bhQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bhMaterial);
+    bhScene.add(bhQuad);
+
+    // =========================================================================
+    // 4. ACT 2 SCENE — THE TESSERACT (3D INTERACTIVE CORRIDOR)
+    // =========================================================================
+    const tesseractScene = new THREE.Scene();
+    tesseractScene.background = new THREE.Color(PALETTE.ink);
+    tesseractScene.fog = new THREE.FogExp2(PALETTE.ink, 0.021);
+
+    const tesseractCamera = new THREE.PerspectiveCamera(
+      56,
+      window.innerWidth / window.innerHeight,
+      0.1,
+      220
+    );
+    tesseractCamera.position.set(0, 0.25, 4);
+
+    // Lighting — crisp graphic cel-friendly setup
+    const ambientLight = new THREE.AmbientLight(0xFFF8E9, 0.72);
+    tesseractScene.add(ambientLight);
+
+    const keyLight = new THREE.DirectionalLight(0xFFE347, 1.25);
+    keyLight.position.set(8, 12, 10);
+    tesseractScene.add(keyLight);
+
+    const rimPink = new THREE.DirectionalLight(0xFF4F9A, 0.9);
+    rimPink.position.set(-10, -4, -12);
+    tesseractScene.add(rimPink);
+
+    const rimCobalt = new THREE.DirectionalLight(0x2146E8, 0.85);
+    rimCobalt.position.set(10, -6, -30);
+    tesseractScene.add(rimCobalt);
+
+    // -------------------------------------------------------------------------
+    // 4A. PROCEDURAL WARHOL 2x2 SILKSCREEN CANVAS TEXTURE GENERATOR
+    // -------------------------------------------------------------------------
+    function drawIcon(ctx, motif, cx, cy, s, inkColor, accentColor) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.strokeStyle = inkColor;
+      ctx.fillStyle = inkColor;
+      ctx.lineWidth = s * 0.075;
+      ctx.lineCap = 'square';
+      ctx.lineJoin = 'miter';
+
+      if (motif === 'crt') {
+        // Retro monitor + blinking cursor
+        ctx.fillStyle = accentColor;
+        ctx.fillRect(-s * 0.56, -s * 0.44, s * 1.12, s * 0.76);
+        ctx.strokeRect(-s * 0.56, -s * 0.44, s * 1.12, s * 0.76);
+        ctx.fillStyle = inkColor;
+        ctx.fillRect(-s * 0.42, -s * 0.30, s * 0.84, s * 0.48);
+        ctx.fillStyle = accentColor;
+        ctx.fillRect(-s * 0.28, -s * 0.14, s * 0.16, s * 0.22);
+        ctx.fillRect(-s * 0.04, -s * 0.04, s * 0.30, s * 0.07);
+        ctx.fillStyle = inkColor;
+        ctx.fillRect(-s * 0.22, s * 0.32, s * 0.44, s * 0.14);
+        ctx.fillRect(-s * 0.38, s * 0.46, s * 0.76, s * 0.09);
+      } else if (motif === 'coffee') {
+        // Late-night coffee mug + crescent moon
+        ctx.fillStyle = accentColor;
+        ctx.fillRect(-s * 0.42, -s * 0.12, s * 0.72, s * 0.62);
+        ctx.strokeRect(-s * 0.42, -s * 0.12, s * 0.72, s * 0.62);
+        ctx.beginPath();
+        ctx.arc(s * 0.30, s * 0.18, s * 0.20, -Math.PI / 2, Math.PI / 2);
+        ctx.stroke();
+        // Steam lines
+        for (let i = -1; i <= 1; i++) {
+          ctx.beginPath();
+          ctx.moveTo(i * s * 0.18 - s * 0.06, -s * 0.22);
+          ctx.lineTo(i * s * 0.18 + s * 0.04, -s * 0.48);
+          ctx.stroke();
+        }
+      } else if (motif === 'city') {
+        // Skyline + sun
+        ctx.fillStyle = accentColor;
+        ctx.beginPath();
+        ctx.arc(s * 0.28, -s * 0.30, s * 0.22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = inkColor;
+        ctx.fillRect(-s * 0.56, -s * 0.08, s * 0.28, s * 0.62);
+        ctx.fillRect(-s * 0.22, -s * 0.36, s * 0.32, s * 0.90);
+        ctx.fillRect(s * 0.16, 0.06 * s, s * 0.38, s * 0.48);
+        ctx.fillStyle = accentColor;
+        for (let r = 0; r < 3; r++) {
+          ctx.fillRect(-s * 0.14, -s * 0.24 + r * s * 0.20, s * 0.16, s * 0.10);
+        }
+      } else if (motif === 'rocket') {
+        // Shipped-it rocket
+        ctx.rotate(-0.45);
+        ctx.fillStyle = accentColor;
+        ctx.beginPath();
+        ctx.moveTo(0, -s * 0.62);
+        ctx.lineTo(s * 0.26, -s * 0.15);
+        ctx.lineTo(s * 0.26, s * 0.34);
+        ctx.lineTo(-s * 0.26, s * 0.34);
+        ctx.lineTo(-s * 0.26, -s * 0.15);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = inkColor;
+        ctx.beginPath();
+        ctx.arc(0, -s * 0.04, s * 0.12, 0, Math.PI * 2);
+        ctx.fill();
+        // Fins
+        ctx.beginPath();
+        ctx.moveTo(-s * 0.26, s * 0.10);
+        ctx.lineTo(-s * 0.46, s * 0.42);
+        ctx.lineTo(-s * 0.26, s * 0.34);
+        ctx.moveTo(s * 0.26, s * 0.10);
+        ctx.lineTo(s * 0.46, s * 0.42);
+        ctx.lineTo(s * 0.26, s * 0.34);
+        ctx.fill();
+      } else if (motif === 'cube') {
+        // Tesseract nested squares
+        ctx.fillStyle = accentColor;
+        ctx.fillRect(-s * 0.50, -s * 0.50, s * 1.0, s * 1.0);
+        ctx.strokeRect(-s * 0.50, -s * 0.50, s * 1.0, s * 1.0);
+        ctx.strokeRect(-s * 0.26, -s * 0.26, s * 0.52, s * 0.52);
+        const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+        for (const [dx, dy] of pts) {
+          ctx.beginPath();
+          ctx.moveTo(dx * s * 0.50, dy * s * 0.50);
+          ctx.lineTo(dx * s * 0.26, dy * s * 0.26);
+          ctx.stroke();
+        }
+      } else if (motif === 'about') {
+        // Pop-art stylized portrait + glasses + asterisk
+        ctx.fillStyle = accentColor;
+        ctx.beginPath();
+        ctx.arc(0, -s * 0.04, s * 0.46, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = inkColor;
+        ctx.fillRect(-s * 0.36, -s * 0.18, s * 0.28, s * 0.20);
+        ctx.fillRect(s * 0.08, -s * 0.18, s * 0.28, s * 0.20);
+        ctx.fillRect(-s * 0.08, -s * 0.12, s * 0.16, s * 0.07);
+        ctx.beginPath();
+        ctx.arc(0, s * 0.14, s * 0.16, 0.15, Math.PI - 0.15);
+        ctx.stroke();
+      } else if (motif === 'blog') {
+        // Comic speech bubble + bold lines
+        ctx.fillStyle = accentColor;
+        ctx.fillRect(-s * 0.54, -s * 0.46, s * 1.08, s * 0.72);
+        ctx.strokeRect(-s * 0.54, -s * 0.46, s * 1.08, s * 0.72);
+        ctx.beginPath();
+        ctx.moveTo(-s * 0.22, s * 0.26);
+        ctx.lineTo(-s * 0.40, s * 0.54);
+        ctx.lineTo(s * 0.04, s * 0.26);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = inkColor;
+        ctx.fillRect(-s * 0.36, -s * 0.28, s * 0.72, s * 0.10);
+        ctx.fillRect(-s * 0.36, -s * 0.08, s * 0.54, s * 0.10);
+        ctx.fillRect(-s * 0.36, s * 0.10, s * 0.38, s * 0.08);
+      } else if (motif === 'work') {
+        // Swiss modular grid + lightning bolt
+        ctx.fillStyle = accentColor;
+        ctx.fillRect(-s * 0.52, -s * 0.52, s * 0.46, s * 0.46);
+        ctx.strokeRect(-s * 0.52, -s * 0.52, s * 0.46, s * 0.46);
+        ctx.fillRect(s * 0.06, s * 0.06, s * 0.46, s * 0.46);
+        ctx.strokeRect(s * 0.06, s * 0.06, s * 0.46, s * 0.46);
+        ctx.fillStyle = inkColor;
+        ctx.beginPath();
+        ctx.moveTo(s * 0.28, -s * 0.54);
+        ctx.lineTo(-s * 0.14, s * 0.04);
+        ctx.lineTo(s * 0.12, s * 0.04);
+        ctx.lineTo(-s * 0.26, s * 0.56);
+        ctx.lineTo(s * 0.44, -s * 0.10);
+        ctx.lineTo(s * 0.16, -s * 0.10);
+        ctx.closePath();
+        ctx.fill();
+      } else if (motif === 'contact') {
+        // Paper plane + signal arcs
+        ctx.fillStyle = accentColor;
+        ctx.beginPath();
+        ctx.moveTo(-s * 0.54, s * 0.06);
+        ctx.lineTo(s * 0.56, -s * 0.44);
+        ctx.lineTo(s * 0.18, s * 0.48);
+        ctx.lineTo(-s * 0.06, s * 0.16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(-s * 0.06, s * 0.16);
+        ctx.lineTo(s * 0.56, -s * 0.44);
+        ctx.stroke();
+      } else {
+        // Starburst / asterisk
+        ctx.fillStyle = accentColor;
+        ctx.beginPath();
+        for (let i = 0; i < 12; i++) {
+          const rad = i % 2 === 0 ? s * 0.55 : s * 0.24;
+          const a = (i / 12) * Math.PI * 2;
+          const x = Math.cos(a) * rad;
+          const y = Math.sin(a) * rad;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    function createWarholTexture({ label, sublabel, motif, isHero = false }) {
+      const size = 512;
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext('2d');
+
+      const headerH = isHero ? 74 : 62;
+      const gridY = headerH;
+      const gridH = size - headerH;
+      const halfW = size / 2;
+      const halfH = gridH / 2;
+
+      // 4 Warhol silkscreen quadrants
+      const quads = [
+        { bg: HEX.pink,   ink: HEX.ink,    acc: HEX.yellow, x: 0,     y: gridY },
+        { bg: HEX.yellow, ink: HEX.cobalt, acc: HEX.pink,   x: halfW, y: gridY },
+        { bg: HEX.cobalt, ink: HEX.paper,  acc: HEX.yellow, x: 0,     y: gridY + halfH },
+        { bg: HEX.paper,  ink: HEX.ink,    acc: HEX.pink,   x: halfW, y: gridY + halfH }
+      ];
+
+      for (const q of quads) {
+        ctx.fillStyle = q.bg;
+        ctx.fillRect(q.x, q.y, halfW, halfH);
+
+        // Subtle Ben-Day halftone dots inside each quadrant
+        ctx.fillStyle = q.ink;
+        ctx.globalAlpha = 0.12;
+        for (let dy = 12; dy < halfH; dy += 16) {
+          for (let dx = 12; dx < halfW; dx += 16) {
+            ctx.beginPath();
+            ctx.arc(q.x + dx + ((dy / 16) % 2) * 8, q.y + dy, 2.3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.globalAlpha = 1.0;
+
+        // Slight screenprint shadow offset
+        ctx.globalAlpha = 0.25;
+        drawIcon(ctx, motif, q.x + halfW * 0.5 + 5, q.y + halfH * 0.5 + 5, halfW * 0.48, q.ink, q.ink);
+        ctx.globalAlpha = 1.0;
+
+        drawIcon(ctx, motif, q.x + halfW * 0.5, q.y + halfH * 0.5, halfW * 0.48, q.ink, q.acc);
+      }
+
+      // Crisp header strip
+      ctx.fillStyle = isHero ? HEX.yellow : HEX.ink;
+      ctx.fillRect(0, 0, size, headerH);
+
+      // Bold ink borders & crosshairs
+      ctx.strokeStyle = HEX.ink;
+      ctx.lineWidth = 10;
+      ctx.strokeRect(5, 5, size - 10, size - 10);
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(0, headerH);
+      ctx.lineTo(size, headerH);
+      ctx.moveTo(halfW, headerH);
+      ctx.lineTo(halfW, size);
+      ctx.moveTo(0, gridY + halfH);
+      ctx.lineTo(size, gridY + halfH);
+      ctx.stroke();
+
+      // Header typography
+      ctx.fillStyle = isHero ? HEX.ink : HEX.paper;
+      ctx.font = `700 ${isHero ? 36 : 28}px "Sofia Sans Condensed", sans-serif`;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillText(label, 20, headerH * 0.52);
+
+      if (sublabel) {
+        ctx.fillStyle = isHero ? HEX.cobalt : HEX.pink;
+        ctx.font = `700 ${isHero ? 26 : 22}px "Sofia Sans Condensed", sans-serif`;
+        ctx.textAlign = 'right';
+        ctx.fillText(sublabel, size - 20, headerH * 0.52);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      return tex;
+    }
+
+    // -------------------------------------------------------------------------
+    // 4B. MONUMENTAL RECURSIVE LATTICE (InstancedMesh)
+    // -------------------------------------------------------------------------
+    const CORRIDOR_Z_START = 12;
+    const CORRIDOR_Z_END = -124;
+    const BAY_STEP = 6.5;
+    const numBays = Math.floor((CORRIDOR_Z_START - CORRIDOR_Z_END) / BAY_STEP);
+
+    // Collect transform matrices for architectural beams
+    const beamMatrices = [];
+    const dummy = new THREE.Object3D();
+
+    function pushBeam(x, y, z, sx, sy, sz) {
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(sx, sy, sz);
+      dummy.updateMatrix();
+      beamMatrices.push(dummy.matrix.clone());
+    }
+
+    // Main corridor width/height + outer recursive tesseract layers
+    const innerX = 5.4;
+    const outerX = 11.4;
+    const innerY = 4.2;
+    const outerY = 9.2;
+
+    for (let i = 0; i <= numBays; i++) {
+      const z = CORRIDOR_Z_START - i * BAY_STEP;
+
+      // Inner portal frame (verticals & horizontals)
+      pushBeam(-innerX, 0, z, 0.34, innerY * 2 + 0.4, 0.34);
+      pushBeam(innerX, 0, z, 0.34, innerY * 2 + 0.4, 0.34);
+      pushBeam(0, innerY, z, innerX * 2 + 0.4, 0.34, 0.34);
+      pushBeam(0, -innerY, z, innerX * 2 + 0.4, 0.34, 0.34);
+
+      // Bookshelf vertical slits along left & right walls
+      pushBeam(-innerX - 0.6, 0, z - BAY_STEP * 0.5, 0.14, innerY * 2, 0.18);
+      pushBeam(innerX + 0.6, 0, z - BAY_STEP * 0.5, 0.14, innerY * 2, 0.18);
+
+      // Bookshelf horizontal shelves spanning outward into recursive depth
+      for (const sy of [-2.2, 0, 2.2]) {
+        pushBeam(-innerX - 3.0, sy, z, 6.0, 0.16, 0.22);
+        pushBeam(innerX + 3.0, sy, z, 6.0, 0.16, 0.22);
+      }
+
+      // Outer recursive lattice columns
+      if (i % 2 === 0) {
+        pushBeam(-outerX, 0, z, 0.42, outerY * 2, 0.42);
+        pushBeam(outerX, 0, z, 0.42, outerY * 2, 0.42);
+        pushBeam(0, outerY, z, outerX * 2, 0.36, 0.36);
+        pushBeam(0, -outerY, z, outerX * 2, 0.36, 0.36);
+      }
+    }
+
+    // Long continuous longitudinal beams running down the Z-axis
+    const totalLen = CORRIDOR_Z_START - CORRIDOR_Z_END;
+    const midZ = (CORRIDOR_Z_START + CORRIDOR_Z_END) * 0.5;
+    for (const cx of [-innerX, innerX, -outerX, outerX]) {
+      for (const cy of [-innerY, innerY]) {
+        pushBeam(cx, cy, midZ, 0.28, 0.28, totalLen);
+      }
+    }
+    for (const cx of [-innerX - 1.5, innerX + 1.5]) {
+      for (const cy of [-2.2, 0, 2.2]) {
+        pushBeam(cx, cy, midZ, 0.12, 0.12, totalLen);
+      }
+    }
+
+    const beamGeo = new THREE.BoxGeometry(1, 1, 1);
+    const beamMat = new THREE.MeshStandardMaterial({
+      color: 0x262228,
+      roughness: 0.78,
+      metalness: 0.12
+    });
+    const latticeInstanced = new THREE.InstancedMesh(beamGeo, beamMat, beamMatrices.length);
+    for (let i = 0; i < beamMatrices.length; i++) {
+      latticeInstanced.setMatrixAt(i, beamMatrices[i]);
+    }
+    latticeInstanced.instanceMatrix.needsUpdate = true;
+    tesseractScene.add(latticeInstanced);
+
+    // Crisp cobalt-wire vanishing rails along the 4 inner corridor corners
+    const railMat = new THREE.LineBasicMaterial({ color: PALETTE.darkWire, transparent: true, opacity: 0.55 });
+    for (const [rx, ry] of [
+      [-innerX + 0.18, innerY - 0.18],
+      [innerX - 0.18, innerY - 0.18],
+      [-innerX + 0.18, -innerY + 0.18],
+      [innerX - 0.18, -innerY + 0.18]
+    ]) {
+      const railGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(rx, ry, CORRIDOR_Z_START),
+        new THREE.Vector3(rx, ry, CORRIDOR_Z_END)
+      ]);
+      tesseractScene.add(new THREE.Line(railGeo, railMat));
+    }
+
+    // Distant vanishing-point hypercube glow accent
+    const vanishGroup = new THREE.Group();
+    vanishGroup.position.set(0, 0, CORRIDOR_Z_END + 6);
+    const vCube1 = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(4.2, 4.2, 4.2)),
+      new THREE.LineBasicMaterial({ color: PALETTE.yellow, transparent: true, opacity: 0.65 })
+    );
+    const vCube2 = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(2.2, 2.2, 2.2)),
+      new THREE.LineBasicMaterial({ color: PALETTE.pink, transparent: true, opacity: 0.85 })
+    );
+    vanishGroup.add(vCube1, vCube2);
+    tesseractScene.add(vanishGroup);
+
+    // -------------------------------------------------------------------------
+    // 4C. FLOATING MEMORY CELLS (WARHOL 2x2 PANELS)
+    // -------------------------------------------------------------------------
+    const MEMORY_DEFS = [
+      { year: 2009, title: '2009 · FIRST CODE',     motif: 'crt',    pos: [-4.4,  2.1,  -5.0], rotY:  0.32 },
+      { year: 2011, title: '2011 · PIXEL CRAFT',    motif: 'work',   pos: [ 4.5, -1.8, -11.5], rotY: -0.35 },
+      { year: 2013, title: '2013 · OPEN SOURCE',    motif: 'star',   pos: [-4.6, -2.0, -18.5], rotY:  0.28 },
+      { year: 2015, title: '2015 · LATE NIGHTS',    motif: 'coffee', pos: [ 4.4,  2.2, -26.0], rotY: -0.30 },
+      { year: 2017, title: '2017 · DESIGN LAB',     motif: 'cube',   pos: [-4.5,  2.2, -33.5], rotY:  0.34 },
+      { year: 2019, title: '2019 · NEW CITY',       motif: 'city',   pos: [ 4.5, -1.9, -41.0], rotY: -0.32 },
+      { year: 2021, title: '2021 · SYSTEMS',        motif: 'work',   pos: [-4.6, -1.7, -48.5], rotY:  0.30 },
+      { year: 2022, title: '2022 · SHIPPED IT',     motif: 'rocket', pos: [ 4.3,  2.1, -55.5], rotY: -0.28 },
+      { year: 2024, title: '2024 · CREATIVE TECH',  motif: 'star',   pos: [-4.2,  1.8, -62.5], rotY:  0.26 },
+      { year: 2026, title: '2026 · RIGHT NOW',      motif: 'cube',   pos: [ 0.0,  2.4, -70.0], rotY:  0.00 }
+    ];
+
+    const memoryMeshes = [];
+    const memPlaneGeo = new THREE.PlaneGeometry(2.35, 2.35);
+    const memFrameGeo = new THREE.BoxGeometry(2.55, 2.55, 0.14);
+    const memFrameMat = new THREE.MeshStandardMaterial({ color: PALETTE.ink, roughness: 0.6 });
+
+    for (const def of MEMORY_DEFS) {
+      const group = new THREE.Group();
+      group.position.set(def.pos[0], def.pos[1], def.pos[2]);
+      group.rotation.y = def.rotY;
+
+      const frame = new THREE.Mesh(memFrameGeo, memFrameMat);
+      frame.position.z = -0.08;
+      group.add(frame);
+
+      const tex = createWarholTexture({
+        label: def.title,
+        sublabel: 'MEM',
+        motif: def.motif,
+        isHero: false
+      });
+      const mat = new THREE.MeshBasicMaterial({ map: tex });
+      const panel = new THREE.Mesh(memPlaneGeo, mat);
+      group.add(panel);
+
+      // Thin accent edge wire
+      const edge = new THREE.LineSegments(
+        new THREE.EdgesGeometry(memFrameGeo),
+        new THREE.LineBasicMaterial({ color: PALETTE.darkWire, transparent: true, opacity: 0.45 })
+      );
+      edge.position.z = -0.08;
+      group.add(edge);
+
+      group.userData = {
+        baseY: def.pos[1],
+        phase: Math.random() * Math.PI * 2,
+        year: def.year,
+        title: def.title
+      };
+
+      tesseractScene.add(group);
+      memoryMeshes.push(group);
+    }
+
+    // -------------------------------------------------------------------------
+    // 4D. 4 HERO INTERACTIVE CELLS (ABOUT, BLOG, WORK, CONTACT)
+    // -------------------------------------------------------------------------
+    const HERO_DEFS = [
+      {
+        id: 'about',
+        num: '01',
+        label: 'ABOUT',
+        sublabel: 'FRED KUIV*',
+        motif: 'about',
+        pos: new THREE.Vector3(-2.65, 0.65, -10.5),
+        rotY: 0.24,
+        warpPos: new THREE.Vector3(-1.35, 0.65, -5.6),
+        warpLook: new THREE.Vector3(-2.65, 0.65, -10.5)
+      },
+      {
+        id: 'blog',
+        num: '02',
+        label: 'BLOG',
+        sublabel: 'JOURNAL',
+        motif: 'blog',
+        pos: new THREE.Vector3(2.70, 0.55, -23.0),
+        rotY: -0.24,
+        warpPos: new THREE.Vector3(1.35, 0.55, -18.0),
+        warpLook: new THREE.Vector3(2.70, 0.55, -23.0)
+      },
+      {
+        id: 'work',
+        num: '03',
+        label: 'WORK',
+        sublabel: 'TIMELINE',
+        motif: 'work',
+        pos: new THREE.Vector3(-2.70, -0.35, -36.5),
+        rotY: 0.24,
+        warpPos: new THREE.Vector3(-1.35, -0.35, -31.5),
+        warpLook: new THREE.Vector3(-2.70, -0.35, -36.5)
+      },
+      {
+        id: 'contact',
+        num: '04',
+        label: 'CONTACT',
+        sublabel: 'SIGNAL',
+        motif: 'contact',
+        pos: new THREE.Vector3(2.65, 0.30, -50.0),
+        rotY: -0.24,
+        warpPos: new THREE.Vector3(1.30, 0.30, -45.0),
+        warpLook: new THREE.Vector3(2.65, 0.30, -50.0)
+      }
+    ];
+
+    const heroCells = [];
+    const heroClickables = [];
+
+    for (const def of HERO_DEFS) {
+      const group = new THREE.Group();
+      group.position.copy(def.pos);
+      group.rotation.y = def.rotY;
+
+      // Bold ink outer housing
+      const outerBox = new THREE.Mesh(
+        new THREE.BoxGeometry(3.15, 3.15, 0.22),
+        new THREE.MeshStandardMaterial({ color: PALETTE.ink, roughness: 0.5 })
+      );
+      outerBox.position.z = -0.12;
+      group.add(outerBox);
+
+      // Accent pop border frame (shifts to yellow/pink on hover)
+      const borderMat = new THREE.MeshBasicMaterial({ color: PALETTE.cobalt });
+      const borderBox = new THREE.Mesh(new THREE.BoxGeometry(3.32, 3.32, 0.10), borderMat);
+      borderBox.position.z = -0.18;
+      group.add(borderBox);
+
+      // Warhol 2x2 canvas face
+      const tex = createWarholTexture({
+        label: `${def.num} // ${def.label}`,
+        sublabel: def.sublabel,
+        motif: def.motif,
+        isHero: true
+      });
+      const faceMat = new THREE.MeshBasicMaterial({ map: tex });
+      const faceMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.92, 2.92), faceMat);
+      faceMesh.position.z = 0.01;
+      faceMesh.userData.heroId = def.id;
+      group.add(faceMesh);
+      heroClickables.push(faceMesh);
+
+      // Anchor point for diegetic 3D HTML tag (top-right corner of cell)
+      const tagAnchor = new THREE.Object3D();
+      tagAnchor.position.set(def.pos.x < 0 ? 1.55 : -1.55, 1.55, 0.15);
+      group.add(tagAnchor);
+
+      tesseractScene.add(group);
+      heroCells.push({
+        def,
+        group,
+        borderMat,
+        tagAnchor,
+        scaleCurrent: 1,
+        baseY: def.pos.y,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // 4E. TAUT VIBRATING TIME THREADS (PINK & COBALT)
+    // -------------------------------------------------------------------------
+    const timeThreads = [];
+
+    function createTimeThread(startVec, endVec, colorHex, heroId = null) {
+      const segments = 28;
+      const basePoints = [];
+      const positions = new Float32Array((segments + 1) * 3);
+      for (let i = 0; i <= segments; i++) {
+        const t = i / segments;
+        const pt = new THREE.Vector3().lerpVectors(startVec, endVec, t);
+        basePoints.push(pt);
+        positions[i * 3] = pt.x;
+        positions[i * 3 + 1] = pt.y;
+        positions[i * 3 + 2] = pt.z;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+      const mat = new THREE.LineBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: heroId ? 0.58 : 0.45
+      });
+      const line = new THREE.Line(geo, mat);
+      tesseractScene.add(line);
+
+      timeThreads.push({
+        line,
+        geo,
+        mat,
+        basePoints,
+        segments,
+        baseColor: colorHex,
+        heroId,
+        freq: 2.5 + Math.random() * 2.5,
+        phase: Math.random() * Math.PI * 2,
+        axis: Math.random() > 0.5 ? 'x' : 'y'
+      });
+    }
+
+    // Long Z-corridor taut time threads
+    for (let i = 0; i < 18; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const x = side * (3.6 + (i % 3) * 0.72);
+      const y = -3.4 + ((i * 1.17) % 6.8);
+      const col = i % 3 === 0 ? PALETTE.cobalt : PALETTE.pink;
+      createTimeThread(
+        new THREE.Vector3(x, y, CORRIDOR_Z_START),
+        new THREE.Vector3(x, y, CORRIDOR_Z_END),
+        col,
+        null
+      );
+    }
+
+    // Hero-connected pink threads weaving from each hero cell to nearby lattice & memories
+    for (const hc of heroCells) {
+      const p = hc.def.pos;
+      const side = p.x < 0 ? -1 : 1;
+      createTimeThread(p.clone(), new THREE.Vector3(side * innerX, p.y + 2.4, p.z - 8), PALETTE.pink, hc.def.id);
+      createTimeThread(p.clone(), new THREE.Vector3(side * innerX, p.y - 2.4, p.z + 7), PALETTE.pink, hc.def.id);
+      createTimeThread(p.clone(), new THREE.Vector3(-side * 2.2, p.y + 1.5, p.z - 14), PALETTE.pink, hc.def.id);
+      createTimeThread(p.clone(), new THREE.Vector3(p.x, innerY, p.z - 2), PALETTE.cobalt, hc.def.id);
+    }
+
+    // -------------------------------------------------------------------------
+    // 4F. STYLIZED CEL-SHADED FLOATING ASTRONAUT ("YOU", THE OBSERVER)
+    // -------------------------------------------------------------------------
+    const astronautPivot = new THREE.Group();
+    const astronautModel = new THREE.Group();
+    astronautPivot.add(astronautModel);
+    tesseractScene.add(astronautPivot);
+
+    function createToonMat(colorHex) {
+      return new THREE.MeshToonMaterial({ color: colorHex });
+    }
+
+    const inkOutlineMat = new THREE.MeshBasicMaterial({
+      color: PALETTE.ink,
+      side: THREE.BackSide
+    });
+
+    function addOutlinedPart(parent, geo, mat, pos, rot = [0, 0, 0], outlineScale = 1.075) {
+      const g = new THREE.Group();
+      g.position.set(pos[0], pos[1], pos[2]);
+      g.rotation.set(rot[0], rot[1], rot[2]);
+      const mesh = new THREE.Mesh(geo, mat);
+      const outline = new THREE.Mesh(geo, inkOutlineMat);
+      outline.scale.setScalar(outlineScale);
+      g.add(mesh, outline);
+      parent.add(g);
+      return g;
+    }
+
+    const suitMat = createToonMat(PALETTE.paper);
+    const packMat = createToonMat(PALETTE.cobalt);
+    const accentPinkMat = createToonMat(PALETTE.pink);
+    const accentYellowMat = createToonMat(PALETTE.yellow);
+    const visorMat = new THREE.MeshStandardMaterial({
+      color: 0x1B2B6E,
+      emissive: 0x2146E8,
+      emissiveIntensity: 0.32,
+      roughness: 0.15,
+      metalness: 0.65
+    });
+
+    // Head + Helmet
+    const astroHead = new THREE.Group();
+    astroHead.position.set(0, 0.56, 0);
+    astronautModel.add(astroHead);
+    addOutlinedPart(astroHead, new THREE.SphereGeometry(0.24, 18, 16), suitMat, [0, 0, 0]);
+    // Visor
+    const visorMesh = new THREE.Mesh(new THREE.SphereGeometry(0.20, 16, 14), visorMat);
+    visorMesh.position.set(0, 0.01, -0.09);
+    visorMesh.scale.set(0.92, 0.78, 0.72);
+    astroHead.add(visorMesh);
+    // Pink helmet stripe
+    addOutlinedPart(astroHead, new THREE.BoxGeometry(0.06, 0.08, 0.34), accentPinkMat, [0, 0.21, 0.02], [0, 0, 0], 1.12);
+
+    // Torso
+    addOutlinedPart(astronautModel, new THREE.CapsuleGeometry(0.20, 0.32, 6, 12), suitMat, [0, 0.10, 0]);
+    // Yellow chest control box
+    addOutlinedPart(astronautModel, new THREE.BoxGeometry(0.20, 0.15, 0.12), accentYellowMat, [0, 0.16, -0.18], [0, 0, 0], 1.12);
+    // Cobalt life-support backpack
+    addOutlinedPart(astronautModel, new THREE.BoxGeometry(0.32, 0.42, 0.20), packMat, [0, 0.14, 0.22], [0, 0, 0], 1.09);
+    addOutlinedPart(astronautModel, new THREE.BoxGeometry(0.34, 0.06, 0.22), accentPinkMat, [0, 0.26, 0.22], [0, 0, 0], 1.06);
+
+    // Zero-G floating arms
+    const leftArm = addOutlinedPart(astronautModel, new THREE.CapsuleGeometry(0.075, 0.30, 4, 8), suitMat, [-0.30, 0.16, -0.08], [0.4, 0, 0.55]);
+    const rightArm = addOutlinedPart(astronautModel, new THREE.CapsuleGeometry(0.075, 0.30, 4, 8), suitMat, [0.30, 0.12, -0.12], [0.65, 0, -0.45]);
+    // Pink gloves
+    addOutlinedPart(leftArm, new THREE.SphereGeometry(0.085, 10, 10), accentPinkMat, [0, -0.20, 0]);
+    addOutlinedPart(rightArm, new THREE.SphereGeometry(0.085, 10, 10), accentPinkMat, [0, -0.20, 0]);
+
+    // Zero-G floating legs
+    const leftLeg = addOutlinedPart(astronautModel, new THREE.CapsuleGeometry(0.085, 0.34, 4, 8), suitMat, [-0.12, -0.34, 0.04], [-0.35, 0, 0.14]);
+    const rightLeg = addOutlinedPart(astronautModel, new THREE.CapsuleGeometry(0.085, 0.34, 4, 8), suitMat, [0.13, -0.36, -0.06], [0.28, 0, -0.12]);
+    // Yellow boots
+    addOutlinedPart(leftLeg, new THREE.BoxGeometry(0.15, 0.12, 0.22), accentYellowMat, [0, -0.22, -0.04]);
+    addOutlinedPart(rightLeg, new THREE.BoxGeometry(0.15, 0.12, 0.22), accentYellowMat, [0, -0.22, -0.04]);
+
+    astronautModel.scale.setScalar(0.82);
+
+    // =========================================================================
+    // 5. EFFECT COMPOSER SETUP
+    // =========================================================================
+    const composer = new EffectComposer(renderer);
+    const renderPass = new RenderPass(bhScene, bhCamera);
+    const popArtPass = new ShaderPass(PopArtShader);
+    const outputPass = new OutputPass();
+
+    composer.addPass(renderPass);
+    composer.addPass(popArtPass);
+    composer.addPass(outputPass);
+
+    // =========================================================================
+    // 6. STATE MANAGEMENT (ACT 1 -> ACT 2, SCROLL, HOVER, WARP, DRAWER)
+    // =========================================================================
+    const Z_MIN = -62.0; // 2026
+    const Z_MAX = 4.0;   // 2009
+
+    const state = {
+      act: prefersReducedMotion ? 2 : 1,
+      introElapsed: 0,
+      introDuration: 4.2,
+      burstTriggered: false,
+
+      // Corridor navigation
+      scrollT: 0.06,       // 0 = 2009, 1 = 2026
+      targetScrollT: 0.06,
+      mouseX: 0,
+      mouseY: 0,
+      smoothMouseX: 0,
+      smoothMouseY: 0,
+      vibrationEnergy: 0,
+
+      // Hover & Warp
+      hoveredHeroId: null,
+      activeSection: null,
+      isWarping: false,
+      warpProgress: 0,
+      warpFromPos: new THREE.Vector3(),
+      warpFromLook: new THREE.Vector3(),
+      warpToPos: new THREE.Vector3(),
+      warpToLook: new THREE.Vector3(),
+      savedCorridorPos: new THREE.Vector3(0, 0.25, 0),
+      savedCorridorLook: new THREE.Vector3(0, 0, -20),
+
+      // Chromatic pulse
+      chromaticPulse: 0
+    };
+
+    const currentLookTarget = new THREE.Vector3(0, 0, -20);
+
+    function enterAct2(immediate = false) {
+      state.act = 2;
+      renderPass.scene = tesseractScene;
+      renderPass.camera = tesseractCamera;
+      introLayer.classList.add('hidden');
+      hudEl.classList.add('visible');
+      diegeticLayer.classList.add('visible');
+
+      if (!immediate) {
+        state.chromaticPulse = 0.022;
+        popArtPass.uniforms.uFlash.value = 0.72;
+      } else {
+        comicBurst.classList.remove('active', 'exit');
+        popArtPass.uniforms.uFlash.value = 0;
+      }
+    }
+
+    function replayBlackHoleFall() {
+      if (state.activeSection) closeDrawer(true);
+      state.act = 1;
+      state.introElapsed = 0;
+      state.burstTriggered = false;
+      renderPass.scene = bhScene;
+      renderPass.camera = bhCamera;
+
+      introTitle.classList.remove('departing');
+      introLayer.classList.remove('hidden');
+      comicBurst.classList.remove('active', 'exit');
+      hudEl.classList.remove('visible');
+      diegeticLayer.classList.remove('visible');
+    }
+
+    if (prefersReducedMotion) {
+      enterAct2(true);
+    }
+
+    // Skip Act 1 on click or keydown
+    function handleIntroSkip() {
+      if (state.act === 1) {
+        comicBurst.classList.remove('active', 'exit');
+        enterAct2(true);
+      }
+    }
+    introLayer.addEventListener('click', handleIntroSkip);
+    window.addEventListener('keydown', (e) => {
+      if (state.act === 1) {
+        handleIntroSkip();
+      } else if (e.key === 'Escape' && state.activeSection) {
+        closeDrawer();
+      }
+    });
+
+    replayBtn.addEventListener('click', replayBlackHoleFall);
+
+    // =========================================================================
+    // 7. CONTENT DRAWER DATA (FACTORY POP PLACEHOLDERS)
+    // =========================================================================
+    const SECTION_CONTENT = {
+      about: {
+        kicker: 'MEMORY CELL 01 // 2009–2026',
+        title: 'ABOUT FRED*',
+        shadow: 'pink',
+        html: `
+          <p class="pop-lead">Designer-engineer, pop-art enthusiast, and collector of overly ambitious side projects.</p>
+          <p>Hi, I'm <strong>Fred Kuiv</strong>. I build interfaces, creative tools, and playful corners of the web where crisp typography meets tactile motion. Think Andy Warhol's studio colliding with an IDE at 1:47 AM.</p>
+          <div class="fact-grid">
+            <div class="fact-card">
+              <div class="fact-label">HOME BASE</div>
+              <div class="fact-val">Tallinn / Cyberspace</div>
+            </div>
+            <div class="fact-card">
+              <div class="fact-label">CURRENTLY INTO</div>
+              <div class="fact-val">WebGL, Astro & Print Craft</div>
+            </div>
+            <div class="fact-card">
+              <div class="fact-label">DESIGN CREED</div>
+              <div class="fact-val">Bold Ink. Zero Beige.</div>
+            </div>
+            <div class="fact-card">
+              <div class="fact-label">COFFEE STATUS</div>
+              <div class="fact-val">Double Espresso (Hot)</div>
+            </div>
+          </div>
+          <p>This Tesseract is a living index of everything I've written, shipped, and broken along the way. Scroll the corridor to drift through the years, or jump straight to a section up top.</p>
+          <div class="tag-row">
+            <span class="pop-tag yellow">CREATIVE DEV</span>
+            <span class="pop-tag pink">DESIGN SYSTEMS</span>
+            <span class="pop-tag cobalt">THREE.JS</span>
+            <span class="pop-tag">TYPOGRAPHY</span>
+            <span class="pop-tag">INTERACTIVE WEB</span>
+          </div>
+        `
+      },
+      blog: {
+        kicker: 'MEMORY CELL 02 // JOURNAL',
+        title: 'THE BLOG',
+        shadow: 'cobalt',
+        html: `
+          <p class="pop-lead">Field notes on creative engineering, screenprint aesthetics in shaders, and building a personal web that feels alive.</p>
+          <article class="post-card">
+            <div class="post-meta">
+              <span class="post-badge">SHADERS</span>
+              <span>NOV 2026</span>
+              <span>· 6 MIN READ</span>
+            </div>
+            <h3 class="post-title">Halftones, Misregistration & Why Perfect Pixels Feel Cold</h3>
+            <p class="post-excerpt">How shifting RGB channels by two pixels and overlaying a 45-degree Ben-Day dot screen turns sterile WebGL polygons into something you want to hang on a wall.</p>
+          </article>
+          <article class="post-card">
+            <div class="post-meta">
+              <span class="post-badge">DESIGN</span>
+              <span>AUG 2026</span>
+              <span>· 4 MIN READ</span>
+            </div>
+            <h3 class="post-title">Factory Pop: Choosing Five Colors and Refusing to Apologize</h3>
+            <p class="post-excerpt">Most dark-mode portfolios dissolve into the same slate-and-indigo haze. Here is how bubblegum pink, lemon yellow, cobalt blue, and warm paper brought back the fun.</p>
+          </article>
+          <article class="post-card">
+            <div class="post-meta">
+              <span class="post-badge">WEB</span>
+              <span>MAR 2026</span>
+              <span>· 5 MIN READ</span>
+            </div>
+            <h3 class="post-title">The Case for Slightly Unreasonable Personal Websites</h3>
+            <p class="post-excerpt">Your homepage doesn't have to look like a B2B SaaS pricing page. Put a black hole in the loading sequence and see who sticks around.</p>
+          </article>
+        `
+      },
+      work: {
+        kicker: 'MEMORY CELL 03 // ARCHIVE',
+        title: 'WORK TIMELINE',
+        shadow: 'pink',
+        html: `
+          <p class="pop-lead">A selective tour of products, prototypes, and interactive experiments shipped across the timeline.</p>
+          <div class="timeline-list">
+            <div class="timeline-item">
+              <div class="timeline-year">2024 — PRESENT</div>
+              <div class="timeline-role">Independent Design Engineer · Studio Fred*</div>
+              <p class="timeline-desc">Partnering with startups and creative teams on flagship interactive sites, design systems, and 3D product storytelling.</p>
+            </div>
+            <div class="timeline-item">
+              <div class="timeline-year">2021 — 2024</div>
+              <div class="timeline-role">Staff Frontend & Design Systems · Northstar Tools</div>
+              <p class="timeline-desc">Led the visual overhaul and component architecture across web apps, cutting UI latency in half while introducing expressive motion.</p>
+            </div>
+            <div class="timeline-item">
+              <div class="timeline-year">2018 — 2021</div>
+              <div class="timeline-role">Creative Technologist · Signal &amp; Ink</div>
+              <p class="timeline-desc">Built WebGL installations, editorial interactives, and bespoke typography engines for culture and media clients.</p>
+            </div>
+            <div class="timeline-item">
+              <div class="timeline-year">2015 — 2018</div>
+              <div class="timeline-role">Full-Stack Product Builder · Early Ventures</div>
+              <p class="timeline-desc">Wore every hat from CSS architecture to API design, learning what makes software feel effortless in real hands.</p>
+            </div>
+          </div>
+        `
+      },
+      contact: {
+        kicker: 'MEMORY CELL 04 // TRANSMISSION',
+        title: 'SEND A SIGNAL',
+        shadow: 'cobalt',
+        html: `
+          <p class="pop-lead">Want to collaborate, trade weird web links, or say hello across space-time?</p>
+          <p>Reach me directly at <a href="mailto:hello@fredkuiv.example">hello@fredkuiv.example</a>, or find me lurking on <a href="#github" onclick="return false;">GitHub</a>, <a href="#bluesky" onclick="return false;">Bluesky</a>, and <a href="#linkedin" onclick="return false;">LinkedIn</a>.</p>
+          <form class="signal-form" id="signal-form">
+            <div>
+              <label for="sig-name">YOUR NAME</label>
+              <input id="sig-name" type="text" placeholder="Cooper / Brand / Curious Human" required />
+            </div>
+            <div>
+              <label for="sig-msg">MESSAGE THROUGH THE TESSERACT</label>
+              <textarea id="sig-msg" rows="3" placeholder="Tell me what you're building..." required></textarea>
+            </div>
+            <button type="submit" class="signal-submit">TRANSMIT SIGNAL →</button>
+            <div class="signal-status" id="signal-status" aria-live="polite"></div>
+          </form>
+        `
+      }
+    };
+
+    function openSection(sectionId) {
+      const hero = heroCells.find((h) => h.def.id === sectionId);
+      const data = SECTION_CONTENT[sectionId];
+      if (!hero || !data) return;
+
+      if (!state.activeSection) {
+        state.savedCorridorPos.copy(tesseractCamera.position);
+        state.savedCorridorLook.copy(currentLookTarget);
+      }
+
+      state.activeSection = sectionId;
+      state.isWarping = true;
+      state.warpProgress = 0;
+      state.warpFromPos.copy(tesseractCamera.position);
+      state.warpFromLook.copy(currentLookTarget);
+      state.warpToPos.copy(hero.def.warpPos);
+      state.warpToLook.copy(hero.def.warpLook);
+      state.chromaticPulse = 0.018;
+      state.vibrationEnergy = 1.0;
+
+      // Populate drawer
+      drawerKicker.textContent = data.kicker;
+      drawerTitle.textContent = data.title;
+      drawerBody.innerHTML = data.html;
+      contentDrawer.classList.toggle('cobalt-shadow', data.shadow === 'cobalt');
+
+      // Bind demo form if contact
+      const form = document.getElementById('signal-form');
+      if (form) {
+        form.addEventListener('submit', (ev) => {
+          ev.preventDefault();
+          const status = document.getElementById('signal-status');
+          if (status) {
+            status.textContent = '★ SIGNAL RECEIVED! (Mockup transmission logged in the 5th dimension.)';
+          }
+          form.reset();
+        });
+      }
+
+      // Highlight active nav button
+      navBtns.forEach((b) => b.classList.toggle('active', b.dataset.section === sectionId));
+
+      drawerBackdrop.classList.add('open');
+      contentDrawer.classList.add('open');
+    }
+
+    function closeDrawer(instant = false) {
+      if (!state.activeSection) return;
+      state.activeSection = null;
+      navBtns.forEach((b) => b.classList.remove('active'));
+      drawerBackdrop.classList.remove('open');
+      contentDrawer.classList.remove('open');
+
+      if (!instant) {
+        state.isWarping = true;
+        state.warpProgress = 0;
+        state.warpFromPos.copy(tesseractCamera.position);
+        state.warpFromLook.copy(currentLookTarget);
+        state.warpToPos.copy(state.savedCorridorPos);
+        state.warpToLook.copy(state.savedCorridorLook);
+        state.chromaticPulse = 0.012;
+      } else {
+        state.isWarping = false;
+      }
+    }
+
+    drawerClose.addEventListener('click', () => closeDrawer());
+    drawerReturn.addEventListener('click', () => closeDrawer());
+    drawerBackdrop.addEventListener('click', () => closeDrawer());
+    brandHome.addEventListener('click', () => {
+      if (state.activeSection) {
+        closeDrawer();
+      } else {
+        state.targetScrollT = 0.06;
+        timeSlider.value = '60';
+        state.vibrationEnergy = Math.min(1, state.vibrationEnergy + 0.45);
+      }
+    });
+
+    navBtns.forEach((btn) => {
+      btn.addEventListener('click', () => openSection(btn.dataset.section));
+    });
+
+    heroTags.forEach((tag) => {
+      tag.addEventListener('click', () => openSection(tag.dataset.section));
+      tag.addEventListener('mouseenter', () => { state.hoveredHeroId = tag.dataset.section; });
+      tag.addEventListener('mouseleave', () => {
+        if (state.hoveredHeroId === tag.dataset.section) state.hoveredHeroId = null;
+      });
+    });
+
+    // =========================================================================
+    // 8. INPUT: MOUSE PARALLAX, RAYCAST HOVER/CLICK, WHEEL & SCRUBBER
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2(-99, -99);
+
+    window.addEventListener('pointermove', (e) => {
+      const nx = (e.clientX / window.innerWidth) * 2 - 1;
+      const ny = -(e.clientY / window.innerHeight) * 2 + 1;
+      const delta = Math.hypot(nx - state.mouseX, ny - state.mouseY);
+      state.mouseX = nx;
+      state.mouseY = ny;
+      pointerNDC.set(nx, ny);
+      if (state.act === 2 && !state.activeSection) {
+        state.vibrationEnergy = Math.min(1.0, state.vibrationEnergy + delta * 0.9);
+      }
+    });
+
+    window.addEventListener('wheel', (e) => {
+      if (state.act !== 2 || state.activeSection) return;
+      state.targetScrollT = THREE.MathUtils.clamp(
+        state.targetScrollT + e.deltaY * 0.00042,
+        0,
+        1
+      );
+      timeSlider.value = String(Math.round(state.targetScrollT * 1000));
+      state.vibrationEnergy = Math.min(1.0, state.vibrationEnergy + Math.min(Math.abs(e.deltaY) * 0.004, 0.55));
+    }, { passive: true });
+
+    timeSlider.addEventListener('input', () => {
+      if (state.activeSection) closeDrawer();
+      state.targetScrollT = Number(timeSlider.value) / 1000;
+      state.vibrationEnergy = Math.min(1.0, state.vibrationEnergy + 0.35);
+    });
+
+    canvas.addEventListener('click', () => {
+      if (state.act !== 2 || state.activeSection) return;
+      raycaster.setFromCamera(pointerNDC, tesseractCamera);
+      const hits = raycaster.intersectObjects(heroClickables, false);
+      if (hits.length > 0) {
+        const heroId = hits[0].object.userData.heroId;
+        if (heroId) openSection(heroId);
+      }
+    });
+
+    // =========================================================================
+    // 9. RESIZE HANDLING (DPR CAPPED AT 2)
+    // =========================================================================
+    function handleResize() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(w, h);
+      composer.setSize(w, h);
+
+      tesseractCamera.aspect = w / h;
+      tesseractCamera.updateProjectionMatrix();
+
+      bhUniforms.uResolution.value.set(w, h);
+      popArtPass.uniforms.uResolution.value.set(w, h);
+    }
+    window.addEventListener('resize', handleResize);
+
+    // =========================================================================
+    // 10. MAIN ANIMATION LOOP
+    // =========================================================================
+    const clock = new THREE.Clock();
+    const tmpProj = new THREE.Vector3();
+    const tmpAstroTarget = new THREE.Vector3();
+    let lastSectorText = '';
+
+    function easeInOutCubic(t) {
+      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      popArtPass.uniforms.uTime.value = elapsed;
+
+      // -------------------- ACT 1: BLACK HOLE FALL --------------------
+      if (state.act === 1) {
+        state.introElapsed += dt;
+        const p = Math.min(state.introElapsed / state.introDuration, 1.0);
+        bhUniforms.uTime.value = elapsed;
+        bhUniforms.uProgress.value = p;
+
+        if (state.introElapsed > 1.05 && !introTitle.classList.contains('departing')) {
+          introTitle.classList.add('departing');
+        }
+
+        // Dynamic chromatic misregistration intensifies as we fall inward
+        popArtPass.uniforms.uChromatic.value = 0.0018 + Math.pow(p, 2.8) * 0.024;
+        popArtPass.uniforms.uFlash.value = p > 0.84 ? Math.sin(((p - 0.84) / 0.16) * Math.PI) * 0.85 : 0;
+
+        // Trigger comic burst ("SHOOSH!") at climax
+        if (state.introElapsed >= 3.55 && !state.burstTriggered) {
+          state.burstTriggered = true;
+          comicBurst.classList.add('active');
+        }
+
+        if (state.introElapsed >= state.introDuration) {
+          comicBurst.classList.remove('active');
+          comicBurst.classList.add('exit');
+          enterAct2(false);
+          setTimeout(() => comicBurst.classList.remove('exit'), 260);
+        }
+
+        composer.render();
+        return;
+      }
+
+      // -------------------- ACT 2: THE TESSERACT --------------------
+      const motionScale = prefersReducedMotion ? 0.15 : 1.0;
+
+      // Smooth pointer & scroll
+      state.smoothMouseX += (state.mouseX - state.smoothMouseX) * Math.min(1, dt * 6.5);
+      state.smoothMouseY += (state.mouseY - state.smoothMouseY) * Math.min(1, dt * 6.5);
+      state.scrollT += (state.targetScrollT - state.scrollT) * Math.min(1, dt * 5.2);
+      state.vibrationEnergy = Math.max(0, state.vibrationEnergy - dt * 1.45);
+
+      // Update year & nearest memory readout
+      const currentYear = Math.round(2009 + state.scrollT * 17);
+      yearDisplay.textContent = String(currentYear);
+
+      const corridorZ = THREE.MathUtils.lerp(Z_MAX, Z_MIN, state.scrollT);
+      let nearestMem = MEMORY_DEFS[0];
+      let nearestDist = Infinity;
+      for (const m of MEMORY_DEFS) {
+        const d = Math.abs(m.pos[2] - (corridorZ - 10));
+        if (d < nearestDist) {
+          nearestDist = d;
+          nearestMem = m;
+        }
+      }
+      if (nearestMem.title !== lastSectorText) {
+        lastSectorText = nearestMem.title;
+        sectorLabel.textContent = nearestMem.title;
+      }
+
+      // Camera motion: either warp fly-in/out or free corridor drift
+      if (state.isWarping) {
+        state.warpProgress = Math.min(1, state.warpProgress + dt * (prefersReducedMotion ? 4.0 : 1.55));
+        const e = easeInOutCubic(state.warpProgress);
+        tesseractCamera.position.lerpVectors(state.warpFromPos, state.warpToPos, e);
+        currentLookTarget.lerpVectors(state.warpFromLook, state.warpToLook, e);
+        tesseractCamera.lookAt(currentLookTarget);
+        if (state.warpProgress >= 1) {
+          state.isWarping = false;
+        }
+      } else if (state.activeSection) {
+        // Gentle subtle breathing while inspecting a hero cell
+        const hero = heroCells.find((h) => h.def.id === state.activeSection);
+        if (hero) {
+          tesseractCamera.position.x = hero.def.warpPos.x + state.smoothMouseX * 0.18 * motionScale;
+          tesseractCamera.position.y = hero.def.warpPos.y + state.smoothMouseY * 0.14 * motionScale;
+          tesseractCamera.position.z = hero.def.warpPos.z;
+          currentLookTarget.copy(hero.def.warpLook);
+          tesseractCamera.lookAt(currentLookTarget);
+        }
+      } else {
+        const camX = state.smoothMouseX * 1.35 * motionScale;
+        const camY = 0.25 + state.smoothMouseY * 0.85 * motionScale + Math.sin(elapsed * 0.9) * 0.06 * motionScale;
+        tesseractCamera.position.set(camX, camY, corridorZ);
+
+        currentLookTarget.set(
+          state.smoothMouseX * 2.4 * motionScale,
+          0.1 + state.smoothMouseY * 1.5 * motionScale,
+          corridorZ - 22
+        );
+        tesseractCamera.lookAt(currentLookTarget);
+      }
+
+      // Raycast hover detection on hero cells when in corridor
+      if (!state.activeSection && !state.isWarping) {
+        raycaster.setFromCamera(pointerNDC, tesseractCamera);
+        const hits = raycaster.intersectObjects(heroClickables, false);
+        const hitId = hits.length > 0 ? hits[0].object.userData.heroId : null;
+        if (hitId) {
+          state.hoveredHeroId = hitId;
+          canvas.style.cursor = 'pointer';
+        } else {
+          // Only clear if not hovering a diegetic HTML tag
+          const anyTagHover = heroTags.some((t) => t.matches(':hover'));
+          if (!anyTagHover) state.hoveredHeroId = null;
+          canvas.style.cursor = 'default';
+        }
+      } else {
+        canvas.style.cursor = 'default';
+      }
+
+      // Animate distant vanishing hypercube
+      vCube1.rotation.x = elapsed * 0.18 * motionScale;
+      vCube1.rotation.y = elapsed * 0.24 * motionScale;
+      vCube2.rotation.x = -elapsed * 0.32 * motionScale;
+      vCube2.rotation.z = elapsed * 0.28 * motionScale;
+
+      // Animate floating memory cells
+      for (const m of memoryMeshes) {
+        m.position.y = m.userData.baseY + Math.sin(elapsed * 1.1 + m.userData.phase) * 0.12 * motionScale;
+      }
+
+      // Animate hero cells & update 3D-anchored diegetic tags
+      for (const hc of heroCells) {
+        const isHovered = state.hoveredHeroId === hc.def.id;
+        const targetScale = isHovered ? 1.09 : 1.0;
+        hc.scaleCurrent += (targetScale - hc.scaleCurrent) * Math.min(1, dt * 10);
+        hc.group.scale.setScalar(hc.scaleCurrent);
+        hc.group.position.y = hc.baseY + Math.sin(elapsed * 1.25 + hc.phase) * 0.10 * motionScale;
+
+        // Shift border frame to yellow/pink on hover
+        const targetColor = isHovered
+          ? (Math.sin(elapsed * 8) > 0 ? PALETTE.yellow : PALETTE.pink)
+          : (state.activeSection === hc.def.id ? PALETTE.yellow : PALETTE.cobalt);
+        hc.borderMat.color.setHex(targetColor);
+
+        // Project diegetic tag
+        const tagEl = heroTags.find((t) => t.dataset.section === hc.def.id);
+        if (tagEl) {
+          hc.tagAnchor.getWorldPosition(tmpProj);
+          tmpProj.project(tesseractCamera);
+          const inFront = tmpProj.z < 1.0 && tmpProj.z > -1.0;
+          const distToCam = tesseractCamera.position.distanceTo(hc.group.position);
+
+          if (!inFront || distToCam > 54 || distToCam < 3.2 || state.activeSection) {
+            tagEl.classList.add('dimmed');
+          } else {
+            tagEl.classList.remove('dimmed');
+            const sx = (tmpProj.x * 0.5 + 0.5) * window.innerWidth;
+            const sy = (-tmpProj.y * 0.5 + 0.5) * window.innerHeight;
+            tagEl.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -50%)`;
+            tagEl.classList.toggle('hovered', isHovered);
+          }
+        }
+      }
+
+      // Animate taut vibrating time threads
+      for (const th of timeThreads) {
+        const isHeroLit = th.heroId && th.heroId === state.hoveredHeroId;
+        const amp = (0.015 + state.vibrationEnergy * 0.09 + (isHeroLit ? 0.08 : 0)) * motionScale;
+
+        const posAttr = th.geo.attributes.position;
+        for (let i = 1; i < th.segments; i++) {
+          const u = i / th.segments;
+          const env = Math.sin(u * Math.PI); // pinned taut at both ends
+          const wave = Math.sin(elapsed * th.freq * 3.0 + u * Math.PI * 3.0 + th.phase) * amp * env;
+          const bp = th.basePoints[i];
+          if (th.axis === 'x') {
+            posAttr.setXYZ(i, bp.x + wave, bp.y + wave * 0.35, bp.z);
+          } else {
+            posAttr.setXYZ(i, bp.x + wave * 0.35, bp.y + wave, bp.z);
+          }
+        }
+        posAttr.needsUpdate = true;
+
+        if (isHeroLit) {
+          th.mat.color.setHex(PALETTE.pink);
+          th.mat.opacity = 0.98;
+        } else {
+          th.mat.color.setHex(th.baseColor);
+          th.mat.opacity = th.heroId ? 0.52 : 0.42;
+        }
+      }
+
+      // Animate floating cel-shaded astronaut in lower foreground
+      const astroZ = tesseractCamera.position.z - 3.6;
+      const astroBaseX = tesseractCamera.position.x - 1.18;
+      const astroBaseY = tesseractCamera.position.y - 1.05;
+      astronautPivot.position.set(
+        astroBaseX + Math.sin(elapsed * 0.85) * 0.09 * motionScale,
+        astroBaseY + Math.cos(elapsed * 1.15) * 0.11 * motionScale,
+        astroZ
+      );
+      astronautPivot.visible = !state.activeSection;
+
+      // Gently tilt astronaut toward hovered hero cell or cursor
+      let targetYaw = 0.38 - state.smoothMouseX * 0.35;
+      let targetPitch = -0.10 + state.smoothMouseY * 0.22;
+      if (state.hoveredHeroId) {
+        const hoveredHero = heroCells.find((h) => h.def.id === state.hoveredHeroId);
+        if (hoveredHero) {
+          tmpAstroTarget.subVectors(hoveredHero.group.position, astronautPivot.position);
+          targetYaw = THREE.MathUtils.clamp(Math.atan2(-tmpAstroTarget.x, -tmpAstroTarget.z), -0.85, 0.85);
+          targetPitch = THREE.MathUtils.clamp(tmpAstroTarget.y * 0.04, -0.35, 0.35);
+        }
+      }
+      astronautModel.rotation.y += (targetYaw - astronautModel.rotation.y) * Math.min(1, dt * 5.0);
+      astronautModel.rotation.x += (targetPitch - astronautModel.rotation.x) * Math.min(1, dt * 5.0);
+      astronautModel.rotation.z = Math.sin(elapsed * 0.7) * 0.08 * motionScale;
+      leftArm.rotation.x = 0.4 + Math.sin(elapsed * 1.6) * 0.12 * motionScale;
+      rightArm.rotation.x = 0.65 + Math.cos(elapsed * 1.4) * 0.12 * motionScale;
+
+      // Decay chromatic pulse & flash smoothly
+      state.chromaticPulse = Math.max(0, state.chromaticPulse - dt * 0.032);
+      popArtPass.uniforms.uChromatic.value = 0.0013 + state.chromaticPulse + state.vibrationEnergy * 0.0014;
+      popArtPass.uniforms.uFlash.value = Math.max(0, popArtPass.uniforms.uFlash.value - dt * 2.6);
+
+      composer.render();
+    }
+
+    animate();
+  </script>
+</body>
+</html>

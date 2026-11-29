@@ -1,16 +1,107 @@
 ---
+import '../styles/global.css';
 ---
 
+<!doctype html>
 <html lang="en">
-	<head>
-		<meta charset="utf-8" />
-		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-		<link rel="icon" href="/favicon.ico" />
-		<meta name="viewport" content="width=device-width" />
-		<meta name="generator" content={Astro.generator} />
-		<title>Astro</title>
-	</head>
-	<body>
-		<h1>Astro</h1>
-	</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" />
+    <title>Fred Kuiv</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Medula+One&family=Sofia+Sans+Condensed:wght@400;600;700&family=Sofia+Sans:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <canvas id="stage-canvas" aria-label="Interactive 1984 cartoon room"></canvas>
+
+    <!-- Intro Overlay -->
+    <div id="intro-overlay" role="status" aria-live="polite">
+      <h1 id="intro-title" class="font-display">Assembling the info.</h1>
+      <div id="intro-sub" class="font-cond">FRED KUIV</div>
+    </div>
+
+    <!-- Clean Object Tags -->
+    <div id="spatial-layer">
+      <div id="tag-about" class="spatial-tag">
+        <div class="spatial-pill">
+          <span class="spatial-dot-badge"></span>
+          <span class="tag-label">ABOUT</span>
+          <span>↗</span>
+        </div>
+        <div class="spatial-stem"></div>
+        <div class="spatial-pin"></div>
+      </div>
+
+      <div id="tag-blog" class="spatial-tag">
+        <div class="spatial-pill">
+          <span class="spatial-dot-badge"></span>
+          <span class="tag-label">BLOG</span>
+          <span>↗</span>
+        </div>
+        <div class="spatial-stem"></div>
+        <div class="spatial-pin"></div>
+      </div>
+
+      <div id="tag-work" class="spatial-tag">
+        <div class="spatial-pill">
+          <span class="spatial-dot-badge"></span>
+          <span class="tag-label">WORK</span>
+          <span>↗</span>
+        </div>
+        <div class="spatial-stem"></div>
+        <div class="spatial-pin"></div>
+      </div>
+
+      <div id="tag-contact" class="spatial-tag">
+        <div class="spatial-pill">
+          <span class="spatial-dot-badge"></span>
+          <span class="tag-label">CONTACT</span>
+          <span>↗</span>
+        </div>
+        <div class="spatial-stem"></div>
+        <div class="spatial-pin"></div>
+      </div>
+    </div>
+
+    <!-- Subtle Return Pill when zoomed in -->
+    <button id="reset-view-btn">↩ BACK TO ROOM</button>
+
+    <!-- Top-Left Brand -->
+    <button id="brand-btn" class="hud-brand" title="Back to room">
+      <span>FRED KUIV</span><span class="star">*</span>
+    </button>
+
+    <!-- Top-Right Navigation -->
+    <nav class="hud-nav" aria-label="Primary navigation">
+      <button data-section="about">ABOUT</button>
+      <button data-section="blog">BLOG</button>
+      <button data-section="work">WORK</button>
+      <button data-section="contact">CONTACT</button>
+    </nav>
+
+    <!-- Bottom-Right Rain Audio Toggle -->
+    <div class="hud-right-bar">
+      <button id="rain-btn" class="hud-pill">RAIN: OFF</button>
+    </div>
+
+    <!-- Factory Pop Content Drawer -->
+    <aside id="content-drawer" class="closed" aria-label="Section content">
+      <div class="drawer-header">
+        <span id="drawer-kicker" class="drawer-kicker">ABOUT</span>
+        <button id="drawer-close" class="drawer-close">CLOSE [ESC]</button>
+      </div>
+      <div id="drawer-body" class="drawer-body"></div>
+    </aside>
+
+    <script>
+      import { bootRoom1984 } from '../scenes/controller';
+      bootRoom1984();
+    </script>
+  </body>
 </html>
