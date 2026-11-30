@@ -116,6 +116,94 @@ body {
   border-color: var(--yellow);
 }
 
+.hud-nav .theme-toggle-btn {
+  border-color: rgba(255, 227, 71, 0.55);
+  color: var(--yellow);
+}
+
+/* Blade Runner 2049 Orange/Ochre Dust-Mist Light Mode HUD Contrast */
+body[data-theme='light'] {
+  background: #9e4b1c;
+}
+
+body[data-theme='light'] .brand-name,
+body[data-theme='light'] .brand-sub {
+  color: var(--ink);
+  text-shadow:
+    0 0 14px rgba(255, 232, 190, 0.85),
+    0 1px 4px rgba(255, 225, 166, 0.7);
+}
+
+body[data-theme='light'] .brand-rule {
+  background: var(--ink);
+}
+
+body[data-theme='light'] .hud-nav button {
+  background: rgba(255, 244, 222, 0.78);
+  color: var(--ink);
+  border-color: rgba(25, 23, 25, 0.32);
+  backdrop-filter: blur(8px);
+}
+
+body[data-theme='light'] .hud-nav button:hover,
+body[data-theme='light'] .hud-nav button.active {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+
+body[data-theme='light'] .hud-nav .theme-toggle-btn {
+  background: var(--ink);
+  color: var(--yellow);
+  border-color: var(--ink);
+}
+
+body[data-theme='light'] .zone-label {
+  color: rgba(25, 23, 25, 0.85);
+  text-shadow: 0 0 10px rgba(255, 226, 175, 0.75);
+}
+
+body[data-theme='light'] .zone-label.muted {
+  color: rgba(255, 236, 206, 0.82);
+  text-shadow: 0 1px 8px rgba(25, 23, 25, 0.7);
+}
+
+body[data-theme='light'] .depth-btn {
+  color: rgba(25, 23, 25, 0.78);
+  text-shadow: 0 0 10px rgba(255, 226, 175, 0.75);
+}
+
+body[data-theme='light'] .depth-btn:hover {
+  color: var(--ink);
+}
+
+body[data-theme='light'] .depth-btn.active {
+  color: var(--paper);
+  text-shadow: 0 1px 10px rgba(25, 23, 25, 0.85);
+}
+
+body[data-theme='light'] .depth-line {
+  background: rgba(25, 23, 25, 0.35);
+}
+
+body[data-theme='light'] .filter-pill {
+  background: rgba(25, 23, 25, 0.72);
+  color: rgba(255, 248, 233, 0.86);
+  border-color: rgba(255, 248, 233, 0.25);
+}
+
+body[data-theme='light'] .filter-pill.active {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--paper);
+}
+
+body[data-theme='light'] .time-kicker,
+body[data-theme='light'] .time-tick,
+body[data-theme='light'] .orbit-hint {
+  color: rgba(255, 238, 212, 0.82);
+}
+
 /* Left Margin Vertical Zone Markers */
 .zone-rail {
   position: fixed;

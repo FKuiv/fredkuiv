@@ -624,3 +624,70 @@ export function createCyberpunkEnvMap(renderer: THREE.WebGLRenderer): THREE.Text
   pmrem.dispose();
   return renderTarget.texture;
 }
+
+/**
+ * Generates a procedural Blade Runner 2049 Las Vegas Orange/Ochre/Brownish Dust-Storm
+ * HDRI Environment Map for Light Mode.
+ * Bathes glass curtain walls, wet/dusty concrete, steel cranes, and glass underworld orbs
+ * in luminous desert amber, burnt sienna, and sunlit sand reflections!
+ */
+export function createBladeRunnerDayEnvMap(renderer: THREE.WebGLRenderer): THREE.Texture {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0xc46326);
+
+  // Luminous golden-amber sunlit dust horizon band
+  const horizonRing = new THREE.Mesh(
+    new THREE.CylinderGeometry(18, 18, 7.5, 32, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0xf2a452).multiplyScalar(1.35),
+      side: THREE.BackSide,
+    }),
+  );
+  horizonRing.position.y = 0.2;
+  envScene.add(horizonRing);
+
+  // Bright dusty-apricot overhead sun-diffused zenith
+  const zenithLight = new THREE.Mesh(
+    new THREE.PlaneGeometry(26, 26),
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0xffd99c).multiplyScalar(1.45),
+      side: THREE.DoubleSide,
+    }),
+  );
+  zenithLight.position.set(-4, 14, 4);
+  zenithLight.rotation.x = Math.PI * 0.5;
+  envScene.add(zenithLight);
+
+  // Soft sunlit & terracotta environmental bounce panels
+  const panels: { pos: [number, number, number]; rotY: number; size: [number, number]; col: number; intensity: number }[] = [
+    { pos: [-14, 7, 10], rotY: 0.7, size: [12, 7], col: 0xffe6b8, intensity: 3.4 }, // Desert sun key
+    { pos: [14, 5, 8], rotY: -0.9, size: [10, 7], col: 0xe8833a, intensity: 2.6 }, // Burnt orange bounce
+    { pos: [12, 6, -10], rotY: -2.2, size: [9, 8], col: 0xff75a8, intensity: 1.6 }, // Subtle magenta hologram bounce
+    { pos: [-10, 4, -12], rotY: 2.4, size: [10, 5], col: 0xffe347, intensity: 2.0 }, // Acid yellow highlight
+    { pos: [0, -10, 0], rotY: 0, size: [18, 18], col: 0x5c2b16, intensity: 1.6 }, // Warm brown-ochre underworld bounce
+  ];
+
+  for (const p of panels) {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(p.size[0], p.size[1]),
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(p.col).multiplyScalar(p.intensity),
+        side: THREE.DoubleSide,
+      }),
+    );
+    m.position.set(...p.pos);
+    if (p.pos[1] < -5) {
+      m.rotation.x = -Math.PI * 0.5;
+    } else {
+      m.rotation.y = p.rotY;
+    }
+    envScene.add(m);
+  }
+
+  const renderTarget = pmrem.fromScene(envScene, 0.04);
+  pmrem.dispose();
+  return renderTarget.texture;
+}

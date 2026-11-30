@@ -8,10 +8,14 @@ import {
   type BuildingClickMeta,
   CAMERA_POSES,
   type CameraPreset,
+  type SceneTheme,
   type TowerFocusId,
   buildCityScene,
 } from './cityScene';
-import { createCyberpunkEnvMap } from './pbrTextures';
+import {
+  createBladeRunnerDayEnvMap,
+  createCyberpunkEnvMap,
+} from './pbrTextures';
 import type { InputCategory } from '../../data/swarmInputs';
 import type { SectionId } from '../../data/portfolio';
 import {
@@ -79,9 +83,11 @@ export function bootCityInSuperposition(): void {
   controls.target.copy(CAMERA_POSES.sideview.target);
   controls.update();
 
-  // --- Scene & Procedural Cyberpunk HDRI Environment ---
+  // --- Scene & Dual Procedural HDRI Environments (Night Neon & Blade Runner 2049 Dust) ---
   const city = buildCityScene();
-  city.scene.environment = createCyberpunkEnvMap(renderer);
+  const darkEnvMap = createCyberpunkEnvMap(renderer);
+  const lightEnvMap = createBladeRunnerDayEnvMap(renderer);
+  city.scene.environment = darkEnvMap;
 
   // --- Selective Cinematic Bloom Post-Processing ---
   const composer = new EffectComposer(renderer);
@@ -96,6 +102,9 @@ export function bootCityInSuperposition(): void {
   composer.addPass(new OutputPass());
 
   // --- Interactive State ---
+  let theme: SceneTheme =
+    (localStorage.getItem('city-theme') as SceneTheme | null) === 'light' ? 'light' : 'dark';
+  let lightMix = theme === 'light' ? 1.0 : 0.0;
   let year = 2026;
   let activeFilter: InputCategory | 'ALL' = 'ALL';
   let selectedCellId: string | null = null;
@@ -124,7 +133,8 @@ export function bootCityInSuperposition(): void {
   });
 
   // --- HUD Elements ---
-  const navBtns = document.querySelectorAll<HTMLButtonElement>('.hud-nav button');
+  const navBtns = document.querySelectorAll<HTMLButtonElement>('.hud-nav button[data-section]');
+  const themeToggleBtn = document.getElementById('theme-toggle') as HTMLButtonElement | null;
   const depthBtns = document.querySelectorAll<HTMLButtonElement>('[data-camera]');
   const filterBtns = document.querySelectorAll<HTMLButtonElement>('[data-filter]');
   const timeSlider = document.getElementById('time-slider') as HTMLInputElement | null;
@@ -149,6 +159,25 @@ export function bootCityInSuperposition(): void {
   const leaderSvg = document.getElementById('leader-svg');
   const leaderLine = document.getElementById('leader-line');
   const leaderDot = document.getElementById('leader-dot');
+
+  function applyTheme(next: SceneTheme) {
+    theme = next;
+    localStorage.setItem('city-theme', theme);
+    document.body.dataset.theme = theme;
+    city.scene.environment = theme === 'light' ? lightEnvMap : darkEnvMap;
+    if (themeToggleBtn) {
+      themeToggleBtn.textContent = theme === 'light' ? '☾ NIGHT' : '☀ 2049';
+      themeToggleBtn.setAttribute(
+        'aria-label',
+        theme === 'light' ? 'Switch to dark night mode' : 'Switch to Blade Runner 2049 light mode',
+      );
+    }
+  }
+  applyTheme(theme);
+
+  themeToggleBtn?.addEventListener('click', () => {
+    applyTheme(theme === 'dark' ? 'light' : 'dark');
+  });
 
   function setCameraPreset(preset: CameraPreset) {
     if (preset !== 'drawer' && preset !== 'drawer-swarm') {
@@ -526,6 +555,7 @@ export function bootCityInSuperposition(): void {
 
   (window as unknown as Record<string, unknown>).__city = {
     setCameraPreset,
+    setTheme: applyTheme,
     selectCell,
     openDrawer,
     closeDrawer,
@@ -642,6 +672,13 @@ export function bootCityInSuperposition(): void {
 
     const isUpperDrawerOpen = activeSection === 'cv' || activeSection === 'blog';
 
+    // Smoothly transition between Cyberpunk Night (0) and Blade Runner 2049 Orange Mist (1)
+    const targetLight = theme === 'light' ? 1.0 : 0.0;
+    lightMix += (targetLight - lightMix) * Math.min(1, dt * 4.5);
+    bloomPass.strength = THREE.MathUtils.lerp(0.46, 0.28, lightMix);
+    bloomPass.threshold = THREE.MathUtils.lerp(0.92, 1.02, lightMix);
+    renderer.toneMappingExposure = THREE.MathUtils.lerp(1.15, 1.06, lightMix);
+
     controls.update();
     city.update(
       elapsed,
@@ -654,6 +691,7 @@ export function bootCityInSuperposition(): void {
       isUpperDrawerOpen,
       focusedTower,
       hoveredBuilding?.floorKey ?? null,
+      lightMix,
     );
     composer.render();
     updateOverlays(focusedTower);

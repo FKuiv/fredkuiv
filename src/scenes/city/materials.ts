@@ -90,33 +90,43 @@ function makeDistrictMaterial(
 }
 
 /**
- * Smoothly updates a PBR district material's dimming (when reading drawer opens)
- * and electric cobalt/amber highlight (when hovered or focused).
+ * Smoothly updates a PBR district material's dimming (when reading drawer opens),
+ * electric cobalt highlight (when hovered or focused), and light/dark theme tint.
  */
 export function updateDistrictPBRState(
   handle: DistrictMaterialHandle,
   targetDim: number,
   targetHighlight: number,
   smooth: number,
+  lightMix = 0,
 ): void {
   handle.dimFactor += (targetDim - handle.dimFactor) * smooth;
   handle.highlightFactor += (targetHighlight - handle.highlightFactor) * smooth;
 
   const dimScale = THREE.MathUtils.lerp(1.0, 0.28, handle.dimFactor);
   const hiColor = new THREE.Color(PALETTE.cobalt);
+  // In Blade Runner 2049 Orange Dust Light Mode, architectural concrete & cladding
+  // pick up warm sunlit paper/sandstone tones while retaining crisp shadow depth
+  const dayFacadeTint = new THREE.Color(0xfff1dc);
+  const dayTrimTint = new THREE.Color(0x4a3832);
 
   handle.facadeMat.color
     .copy(handle.baseColor)
+    .lerp(dayFacadeTint, lightMix * 0.65)
     .multiplyScalar(dimScale)
-    .lerp(hiColor, handle.highlightFactor * 0.25);
+    .lerp(hiColor, handle.highlightFactor * 0.28);
 
   handle.trimMat.color
     .copy(handle.baseTrimColor)
+    .lerp(dayTrimTint, lightMix * 0.6)
     .multiplyScalar(dimScale)
     .lerp(hiColor, handle.highlightFactor * 0.35);
 
+  // In daylight dust-haze, soften window emissives so sunlit architectural forms dominate
+  const dayEmissiveScale = THREE.MathUtils.lerp(1.0, 0.42, lightMix);
   handle.facadeMat.emissiveIntensity =
     handle.baseEmissiveIntensity *
+    dayEmissiveScale *
     THREE.MathUtils.lerp(1.0, 0.16, handle.dimFactor) *
     (1.0 + handle.highlightFactor * 0.65);
 }
@@ -377,19 +387,29 @@ export function createSuperpositionShaderMaterial(
 }
 
 /**
- * Blade Runner 2049 Atmospheric Sky Dome shader:
- * Deep obsidian zenith -> cool cobalt mid-sky -> moody crimson/amber/magenta smog horizon.
+ * Dual-theme Blade Runner 2049 Atmospheric Sky Dome shader:
+ * - Dark Mode (uLightMix = 0): Obsidian zenith -> cobalt haze -> crimson/amber neon smog
+ * - Light Mode (uLightMix = 1): Iconic Blade Runner 2049 Las Vegas orange/ochre/brownish
+ *   dust-storm sky -> luminous golden-sand sun haze -> warm terracotta-brown underworld mist!
  */
 export function createCyberpunkSkyMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
-      uZenith: { value: new THREE.Color(0x07070e) },
-      uMidSky: { value: new THREE.Color(0x111836) },
-      uHorizonGlow: { value: new THREE.Color(0x4a1c36) },
-      uSmogAmber: { value: new THREE.Color(0x7c342b) },
-      uUnderVoid: { value: new THREE.Color(0x070812) },
+      uLightMix: { value: 0.0 },
+      // Dark Mode (Cyberpunk Night)
+      uDarkZenith: { value: new THREE.Color(0x07070e) },
+      uDarkMidSky: { value: new THREE.Color(0x111836) },
+      uDarkHorizon: { value: new THREE.Color(0x4a1c36) },
+      uDarkSmog: { value: new THREE.Color(0x7c342b) },
+      uDarkUnder: { value: new THREE.Color(0x070812) },
+      // Light Mode (Blade Runner 2049 Orange/Ochre/Brownish Dust Mist)
+      uDayZenith: { value: new THREE.Color(0x9e4b1c) },
+      uDayMidSky: { value: new THREE.Color(0xd97228) },
+      uDayHorizon: { value: new THREE.Color(0xf4b668) },
+      uDaySunGlow: { value: new THREE.Color(0xffe1a6) },
+      uDayUnder: { value: new THREE.Color(0x3a1c10) },
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorldDir;
@@ -400,29 +420,44 @@ export function createCyberpunkSkyMaterial(): THREE.ShaderMaterial {
       }
     `,
     fragmentShader: /* glsl */ `
-      uniform vec3 uZenith;
-      uniform vec3 uMidSky;
-      uniform vec3 uHorizonGlow;
-      uniform vec3 uSmogAmber;
-      uniform vec3 uUnderVoid;
+      uniform float uLightMix;
+      uniform vec3 uDarkZenith;
+      uniform vec3 uDarkMidSky;
+      uniform vec3 uDarkHorizon;
+      uniform vec3 uDarkSmog;
+      uniform vec3 uDarkUnder;
+      uniform vec3 uDayZenith;
+      uniform vec3 uDayMidSky;
+      uniform vec3 uDayHorizon;
+      uniform vec3 uDaySunGlow;
+      uniform vec3 uDayUnder;
 
       varying vec3 vWorldDir;
 
       void main() {
         float y = vWorldDir.y;
 
-        // Upper hemisphere: obsidian zenith -> cobalt haze -> Blade Runner magenta/amber smog band
+        // --- Dark Mode Sky ---
         float horizonMask = exp(-abs(y - 0.04) * 5.8);
         float amberSide = smoothstep(-0.6, 0.8, -vWorldDir.z) * smoothstep(-0.3, 0.7, vWorldDir.x * 0.4 + 0.5);
-        vec3 horizonColor = mix(uHorizonGlow, uSmogAmber, amberSide * 0.48);
+        vec3 darkHorizonCol = mix(uDarkHorizon, uDarkSmog, amberSide * 0.48);
+        vec3 darkSky = mix(uDarkMidSky, uDarkZenith, smoothstep(0.05, 0.58, y));
+        darkSky = mix(darkSky, darkHorizonCol, horizonMask * 0.78);
+        vec3 darkUnder = mix(darkHorizonCol * 0.45, uDarkUnder, smoothstep(0.02, -0.35, y));
+        vec3 darkFinal = mix(darkUnder, darkSky, smoothstep(-0.08, 0.08, y));
 
-        vec3 sky = mix(uMidSky, uZenith, smoothstep(0.05, 0.58, y));
-        sky = mix(sky, horizonColor, horizonMask * 0.78);
+        // --- Blade Runner 2049 Orange/Ochre Dust-Storm Day Sky ---
+        vec3 sunDir = normalize(vec3(-0.35, 0.24, -0.88));
+        float sunDisc = pow(max(dot(normalize(vWorldDir), sunDir), 0.0), 7.0);
+        float dustBand = exp(-abs(y - 0.05) * 4.0);
 
-        // Lower hemisphere: deep atmospheric underworld void with faint cobalt depth
-        vec3 under = mix(horizonColor * 0.45, uUnderVoid, smoothstep(0.02, -0.35, y));
-        vec3 finalCol = mix(under, sky, smoothstep(-0.08, 0.08, y));
+        vec3 daySky = mix(uDayMidSky, uDayZenith, smoothstep(0.08, 0.65, y));
+        daySky = mix(daySky, uDayHorizon, dustBand * 0.82);
+        daySky = mix(daySky, uDaySunGlow, sunDisc * 0.58);
+        vec3 dayUnder = mix(uDayMidSky * 0.52, uDayUnder, smoothstep(0.0, -0.42, y));
+        vec3 dayFinal = mix(dayUnder, daySky, smoothstep(-0.1, 0.1, y));
 
+        vec3 finalCol = mix(darkFinal, dayFinal, uLightMix);
         gl_FragColor = vec4(finalCol, 1.0);
       }
     `,

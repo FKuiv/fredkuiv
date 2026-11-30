@@ -93,6 +93,8 @@ interface TrafficSpinner {
   speed: number;
 }
 
+export type SceneTheme = 'dark' | 'light';
+
 export interface CitySceneHandle {
   scene: THREE.Scene;
   cityRoot: THREE.Group;
@@ -112,6 +114,7 @@ export interface CitySceneHandle {
     drawerOpen: boolean,
     focusedTower: TowerFocusId | null,
     hoveredFloorKey: string | null,
+    lightMix: number,
   ) => void;
 }
 
@@ -185,12 +188,14 @@ function buildDistantMegacity(
 export function buildCityScene(): CitySceneHandle {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(PALETTE.void);
-  scene.fog = new THREE.FogExp2(0x0f0e1a, 0.0115);
+  const fog = new THREE.FogExp2(0x0f0e1a, 0.0115);
+  scene.fog = fog;
 
-  // Blade Runner 2049 Atmospheric Sky Dome
+  // Blade Runner 2049 Atmospheric Sky Dome (supports both Night & 2049 Orange Dust Day)
+  const skyMat = createCyberpunkSkyMaterial();
   const skyDome = new THREE.Mesh(
     new THREE.SphereGeometry(125, 32, 20),
-    createCyberpunkSkyMaterial(),
+    skyMat,
   );
   scene.add(skyDome);
 
@@ -855,6 +860,24 @@ export function buildCityScene(): CitySceneHandle {
     { id: 'bg', handle: shared.bg },
   ];
 
+  // Pre-allocated colors for zero-GC smooth Dark <-> Blade Runner 2049 Light Mode transitions
+  const colFogDark = new THREE.Color(0x0f0e1a);
+  const colFogDay = new THREE.Color(0xc86728); // Iconic Blade Runner 2049 orange-brownish dust mist
+  const colBgDark = new THREE.Color(PALETTE.void);
+  const colBgDay = new THREE.Color(0x9e4b1c);
+  const colHemiSkyDark = new THREE.Color(0x5275ff);
+  const colHemiSkyDay = new THREE.Color(0xffd28a);
+  const colHemiGndDark = new THREE.Color(0x2a1428);
+  const colHemiGndDay = new THREE.Color(0x5c2b16);
+  const colKeyDark = new THREE.Color(0xfff1d6);
+  const colKeyDay = new THREE.Color(0xffdba0);
+  const colRimDark = new THREE.Color(PALETTE.cobalt);
+  const colRimDay = new THREE.Color(0xff9b4a);
+  const colMoteDark = new THREE.Color(0x9fb8ff);
+  const colMoteDay = new THREE.Color(0xffcf88);
+  const colDeckDark = new THREE.Color(0xcfd4e3);
+  const colDeckDay = new THREE.Color(0xe6bfa0);
+
   // --- UPDATE LOOP ---
   function update(
     elapsed: number,
@@ -867,8 +890,31 @@ export function buildCityScene(): CitySceneHandle {
     drawerOpen: boolean,
     focusedTower: TowerFocusId | null,
     hoveredFloorKey: string | null,
+    lightMix: number,
   ) {
     const smooth = 1 - Math.exp(-dt * 7);
+
+    // Smoothly blend sky, fog, lighting rig, dust motes & wet/dusty deck for Dark vs 2049 Light Mode!
+    skyMat.uniforms.uLightMix.value = lightMix;
+    fog.color.copy(colFogDark).lerp(colFogDay, lightMix);
+    fog.density = THREE.MathUtils.lerp(0.0115, 0.0145, lightMix);
+    (scene.background as THREE.Color).copy(colBgDark).lerp(colBgDay, lightMix);
+
+    hemiLight.color.copy(colHemiSkyDark).lerp(colHemiSkyDay, lightMix);
+    hemiLight.groundColor.copy(colHemiGndDark).lerp(colHemiGndDay, lightMix);
+    hemiLight.intensity = THREE.MathUtils.lerp(0.85, 1.55, lightMix);
+
+    keyLight.color.copy(colKeyDark).lerp(colKeyDay, lightMix);
+    keyLight.intensity = THREE.MathUtils.lerp(2.35, 3.35, lightMix);
+
+    rimLight.color.copy(colRimDark).lerp(colRimDay, lightMix);
+    rimLight.intensity = THREE.MathUtils.lerp(1.75, 1.45, lightMix);
+
+    siteFloodLight.intensity = THREE.MathUtils.lerp(14, 7.5, lightMix);
+    cvNeonLight.intensity = THREE.MathUtils.lerp(13, 6.5, lightMix);
+    shared.wetDeck.color.copy(colDeckDark).lerp(colDeckDay, lightMix);
+    moteMat.color.copy(colMoteDark).lerp(colMoteDay, lightMix);
+    moteMat.opacity = THREE.MathUtils.lerp(0.28, 0.42, lightMix);
 
     // Per-floor hover glow on Blog Tower stories
     for (const [key, sign] of floorSigns.entries()) {
@@ -883,7 +929,7 @@ export function buildCityScene(): CitySceneHandle {
       const isFocused = focusedTower !== null && d.id === focusedTower;
       const targetDim = drawerOpen ? (isFocused ? 0.0 : 0.88) : 0.0;
       const targetHi = isFocused ? (drawerOpen ? 0.82 : 0.42) : 0.0;
-      updateDistrictPBRState(d.handle, targetDim, targetHi, smooth);
+      updateDistrictPBRState(d.handle, targetDim, targetHi, smooth, lightMix);
     }
 
     // Modular story-by-story Time Scrubber assembly
