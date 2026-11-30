@@ -755,27 +755,28 @@ export function buildCityScene(): CitySceneHandle {
   registerModular(rightConstruct, 1.55, 0.35, 2022, 2026, siteMeta);
   constructionTowers.push(rightConstruct);
 
-  // Twin PBR Industrial Acid Yellow Lattice Cranes
+  // Twin PBR Industrial Acid Yellow Lattice Cranes — staggered vertically (7.95 vs 6.75)
+  // AND separated horizontally (6.70 units apart > 6.10 combined jib reach) so they NEVER collide!
   const cranes: LatticeCraneHandle[] = [];
 
   const craneLeft = createLatticeCrane({
-    mastHeight: 7.2,
-    jibLength: 3.3,
-    rotationY: -0.25,
+    mastHeight: 7.95,
+    jibLength: 3.05,
+    rotationY: -0.704,
     shared,
   });
-  craneLeft.group.position.set(-2.55, 0, -0.95);
+  craneLeft.group.position.set(-3.25, 0, -1.25);
   cityRoot.add(craneLeft.group);
   cranes.push(craneLeft);
   allBeacons.push(craneLeft.beacon);
 
   const craneRight = createLatticeCrane({
-    mastHeight: 7.0,
-    jibLength: 3.3,
-    rotationY: Math.PI + 0.3,
+    mastHeight: 6.75,
+    jibLength: 3.05,
+    rotationY: -2.473,
     shared,
   });
-  craneRight.group.position.set(2.85, 0, -1.05);
+  craneRight.group.position.set(3.45, 0, -1.15);
   cityRoot.add(craneRight.group);
   cranes.push(craneRight);
   allBeacons.push(craneRight.beacon);
@@ -938,11 +939,97 @@ export function buildCityScene(): CitySceneHandle {
       updateModularAssembly(b.blocks, progress, dt);
     }
 
-    // Crane jib gentle sway + hoisted payload hover
-    cranes[0].jibPivot.rotation.y = -0.25 + Math.sin(elapsed * 0.35) * 0.16;
-    cranes[1].jibPivot.rotation.y = Math.PI + 0.3 + Math.cos(elapsed * 0.3) * 0.14;
-    cranes[0].hookGroup.rotation.z = Math.sin(elapsed * 1.1) * 0.04;
-    cranes[1].hookGroup.rotation.z = Math.cos(elapsed * 0.95) * 0.04;
+    // Lively multi-phase construction choreography: each crane slews out to fetch a
+    // glowing steel module, carries it over its dedicated Age-22 tower, lowers it onto
+    // the roof deck with a brief welding spark flash, and hoists back up for the next load!
+    const animateCraneCycle = (
+      crane: LatticeCraneHandle,
+      cycleOffset: number,
+      cycleDuration: number,
+      pickAngle: number,
+      dropAngle: number,
+      pickTrolley: number,
+      dropTrolley: number,
+      travelHoist: number,
+      pickHoist: number,
+      dropHoist: number,
+    ) => {
+      const t = ((elapsed / cycleDuration) + cycleOffset) % 1.0;
+      const ease = (x: number) => x * x * (3 - 2 * x);
+
+      let angle = dropAngle;
+      let trolley = dropTrolley;
+      let hoist = travelHoist;
+      let carrying = true;
+      let welding = false;
+
+      if (t < 0.24) {
+        // Phase 1: Slew from pickup staging area to target tower while carrying module
+        const u = ease(t / 0.24);
+        angle = THREE.MathUtils.lerp(pickAngle, dropAngle, u);
+        trolley = THREE.MathUtils.lerp(pickTrolley, dropTrolley, u);
+        hoist = travelHoist;
+        carrying = true;
+      } else if (t < 0.42) {
+        // Phase 2: Winch module down gently onto the open tower deck
+        const u = ease((t - 0.24) / 0.18);
+        angle = dropAngle;
+        trolley = dropTrolley;
+        hoist = THREE.MathUtils.lerp(travelHoist, dropHoist, u);
+        carrying = true;
+      } else if (t < 0.54) {
+        // Phase 3: Lock-in & weld module onto tower (brief cyan spark flicker!)
+        angle = dropAngle;
+        trolley = dropTrolley;
+        hoist = dropHoist;
+        carrying = t < 0.51;
+        welding = true;
+      } else if (t < 0.66) {
+        // Phase 4: Hoist empty hook back up clear of scaffolding
+        const u = ease((t - 0.54) / 0.12);
+        angle = dropAngle;
+        trolley = dropTrolley;
+        hoist = THREE.MathUtils.lerp(dropHoist, travelHoist, u);
+        carrying = false;
+      } else if (t < 0.86) {
+        // Phase 5: Slew empty boom back out to staging zone to grab next module
+        const u = ease((t - 0.66) / 0.2);
+        angle = THREE.MathUtils.lerp(dropAngle, pickAngle, u);
+        trolley = THREE.MathUtils.lerp(dropTrolley, pickTrolley, u);
+        hoist = travelHoist;
+        carrying = false;
+      } else {
+        // Phase 6: Dip down and lift the next glowing module
+        const local = (t - 0.86) / 0.14;
+        const dip = Math.sin(local * Math.PI);
+        angle = pickAngle;
+        trolley = pickTrolley;
+        hoist = THREE.MathUtils.lerp(travelHoist, pickHoist, dip);
+        carrying = local > 0.5;
+      }
+
+      crane.jibPivot.rotation.y = angle;
+      crane.hookGroup.position.x = trolley;
+      crane.setHoistLength(hoist);
+      crane.payloadGroup.visible = carrying;
+
+      // Subtle natural pendulum sway on the hoist cable during slewing
+      crane.hookGroup.rotation.z = Math.sin(elapsed * 2.1 + cycleOffset * 6) * 0.025;
+
+      // Intermittent welding spark flash during module lock-in
+      if (welding) {
+        const flicker = Math.sin(elapsed * 42 + cycleOffset * 10) > 0.1;
+        crane.weldGlow.visible = flicker;
+        crane.weldGlow.scale.setScalar(0.75 + Math.random() * 0.65);
+      } else {
+        crane.weldGlow.visible = false;
+      }
+    };
+
+    // Left crane (tall, mast 7.95) actively building leftConstruct (-1.25, 0.45)
+    animateCraneCycle(cranes[0], 0.0, 15.0, -1.24, -0.704, 2.15, 2.62, 1.05, 2.45, 2.2);
+    // Right crane (lower, mast 6.75) actively building rightConstruct (1.55, 0.35), offset in phase!
+    animateCraneCycle(cranes[1], 0.48, 13.5, -1.92, -2.473, 2.05, 2.42, 0.62, 1.85, 1.12);
 
     if (rightConstruct.hoistedCube) {
       rightConstruct.hoistedCube.rotation.y = elapsed * 0.45;

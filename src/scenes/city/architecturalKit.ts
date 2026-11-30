@@ -961,6 +961,9 @@ export interface LatticeCraneHandle {
   jibPivot: THREE.Group;
   hookGroup: THREE.Group;
   beacon: THREE.Mesh;
+  payloadGroup: THREE.Group;
+  weldGlow: THREE.Mesh;
+  setHoistLength: (length: number) => void;
 }
 
 interface BeamSpec {
@@ -1175,40 +1178,87 @@ export function createLatticeCrane(opts: {
     jibPivot.add(beam);
   }
 
-  // --- 3. TROLLEY CARRIAGE & 3D HOIST HOOK ---
+  // --- 3. TROLLEY CARRIAGE, DYNAMIC HOIST CABLES, PULLEY BLOCK & CARRIED BUILDING MODULE ---
   const hookGroup = new THREE.Group();
   hookGroup.position.set(jibLength * 0.68, 0, 0);
   jibPivot.add(hookGroup);
 
   addSolidBox(hookGroup, 0.38, 0.14, 0.48, 0, -0.06, 0, shared.darkSteel);
 
-  const cableLen = 1.45;
-  const cableA = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.014, 0.014, cableLen, 6),
-    shared.chromeSteel,
-  );
-  cableA.position.set(-0.05, -cableLen * 0.5 - 0.1, 0);
+  // Unit-length twin steel hoist cables (scaled dynamically by setHoistLength)
+  const unitCableGeom = new THREE.CylinderGeometry(0.014, 0.014, 1, 6);
+  const cableA = new THREE.Mesh(unitCableGeom, shared.chromeSteel);
+  cableA.position.set(-0.05, -0.6, 0);
   hookGroup.add(cableA);
-  const cableB = cableA.clone();
-  cableB.position.x = 0.05;
+  const cableB = new THREE.Mesh(unitCableGeom, shared.chromeSteel);
+  cableB.position.set(0.05, -0.6, 0);
   hookGroup.add(cableB);
 
-  // Hazard-striped heavy pulley sheave block + glowing status lamp
-  addSolidBox(hookGroup, 0.26, 0.28, 0.22, 0, -cableLen - 0.18, 0, hazardMat);
+  // Moving pulley sheave block + carried building module
+  const pulleyAssembly = new THREE.Group();
+  hookGroup.add(pulleyAssembly);
+
+  addSolidBox(pulleyAssembly, 0.26, 0.28, 0.22, 0, -0.14, 0, hazardMat);
   addSolidBox(
-    hookGroup,
+    pulleyAssembly,
     0.08,
     0.08,
     0.24,
     0,
-    -cableLen - 0.18,
+    -0.14,
     0,
     createGlowMaterial(PALETTE.yellow, 1.8),
     false,
     false,
   );
 
-  return { group, jibPivot, hookGroup, beacon };
+  // Carried structural building module (machined steel frame + glowing yellow core + sling cables)
+  const payloadGroup = new THREE.Group();
+  payloadGroup.position.set(0, -0.56, 0);
+  pulleyAssembly.add(payloadGroup);
+
+  addSolidBox(payloadGroup, 0.78, 0.24, 0.52, 0, 0, 0, shared.darkSteel);
+  addSolidBox(
+    payloadGroup,
+    0.66,
+    0.12,
+    0.42,
+    0,
+    0,
+    0,
+    createGlowMaterial(PALETTE.yellow, 1.35),
+    false,
+    false,
+  );
+  // 4 diagonal sling cables connecting pulley hook to the carried steel module
+  const slingBeams: BeamSpec[] = [
+    { a: new THREE.Vector3(0, 0.34, 0), b: new THREE.Vector3(-0.34, 0.12, -0.22), thickness: 0.012 },
+    { a: new THREE.Vector3(0, 0.34, 0), b: new THREE.Vector3(0.34, 0.12, -0.22), thickness: 0.012 },
+    { a: new THREE.Vector3(0, 0.34, 0), b: new THREE.Vector3(-0.34, 0.12, 0.22), thickness: 0.012 },
+    { a: new THREE.Vector3(0, 0.34, 0), b: new THREE.Vector3(0.34, 0.12, 0.22), thickness: 0.012 },
+  ];
+  payloadGroup.add(buildInstancedTruss(slingBeams, shared.chromeSteel, false));
+
+  // Bright welding / placement flash spark beneath payload during assembly lock-in
+  const weldGlow = new THREE.Mesh(
+    new THREE.SphereGeometry(0.16, 10, 10),
+    createGlowMaterial(PALETTE.cyan, 2.6),
+  );
+  weldGlow.position.set(0, -0.72, 0);
+  weldGlow.visible = false;
+  pulleyAssembly.add(weldGlow);
+
+  const setHoistLength = (length: number) => {
+    const clamped = Math.max(0.45, length);
+    cableA.scale.y = clamped;
+    cableB.scale.y = clamped;
+    cableA.position.y = -0.1 - clamped * 0.5;
+    cableB.position.y = -0.1 - clamped * 0.5;
+    pulleyAssembly.position.y = -0.1 - clamped;
+  };
+  setHoistLength(1.35);
+
+  return { group, jibPivot, hookGroup, beacon, payloadGroup, weldGlow, setHoistLength };
 }
 
 export interface SuperpositionHouseHandle {
