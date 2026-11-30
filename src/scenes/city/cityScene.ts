@@ -7,10 +7,12 @@ import {
 } from './materials';
 import {
   type ConstructionTowerHandle,
+  type FloorSignHandle,
   type LatticeCraneHandle,
   type StoryBlock,
   type SuperpositionHouseHandle,
   createFinishedTower,
+  createFloorWindowSign,
   createLatticeCrane,
   createStreetBlockPlate,
   createStreetSign,
@@ -35,6 +37,7 @@ export interface BuildingClickMeta {
   type: 'cv' | 'blog-post' | 'district-group';
   section?: 'cv' | 'blog';
   towerId: TowerFocusId;
+  floorKey?: string;
   label: string;
   sublabel: string;
   slug?: string;
@@ -101,6 +104,7 @@ export interface CitySceneHandle {
     cameraQuaternion: THREE.Quaternion,
     drawerOpen: boolean,
     focusedTower: TowerFocusId | null,
+    hoveredFloorKey: string | null,
   ) => void;
 }
 
@@ -379,23 +383,51 @@ export function buildCityScene(): CitySceneHandle {
   });
   registerModular(blogHeroTower, 4.2, -0.4, 2020.5, 2024.5);
 
-  // Map individual stories of the Blog Hero Tower to specific blog posts!
+  // Map individual stories of the Blog Hero Tower to specific blog posts,
+  // with crisp printed window lettering + per-floor hover glow!
   const blogSlugAnchors = new Map<string, THREE.Vector3>();
+  const floorSigns = new Map<string, FloorSignHandle>();
 
+  const BLOG_WINDOW_LABELS: { label: string; accent: string }[] = [
+    { label: '01 · QUANTUM', accent: '#FF4F9A' },
+    { label: '02 · HALF-BUILT', accent: '#FFE347' },
+    { label: '03 · WEBGL CEL', accent: '#2146E8' },
+  ];
+
+  // Assign stories 1..6 (blocks[1..6]) cleanly: 2 stories per post, with window signage on the primary story!
   blogHeroTower.blocks.forEach((blk, idx) => {
+    const isMainStory = idx >= 1 && idx <= 6;
     const postIdx = Math.min(
       BLOG_POSTS.length - 1,
-      Math.floor((idx / Math.max(1, blogHeroTower.blocks.length)) * BLOG_POSTS.length),
+      Math.floor((Math.max(0, idx - 1) / 6) * BLOG_POSTS.length),
     );
     const post = BLOG_POSTS[postIdx];
     const storyNum = String(idx + 1).padStart(2, '0');
+    const floorKey = `blog-floor-${idx}`;
     const anchor = new THREE.Vector3(4.2, Math.max(0.8, blk.targetY + 0.35), -0.4);
-    if (!blogSlugAnchors.has(post.slug)) {
+    if (!blogSlugAnchors.has(post.slug) && isMainStory) {
       blogSlugAnchors.set(post.slug, anchor.clone());
     }
+
+    // Attach crisp architectural window lettering & per-floor hover glow onto main story blocks
+    if (isMainStory) {
+      const winMeta = BLOG_WINDOW_LABELS[postIdx % BLOG_WINDOW_LABELS.length];
+      const showWindowText = idx === 1 || idx === 3 || idx === 5;
+      const sign = createFloorWindowSign({
+        text: showWindowText ? winMeta.label : `BLOG // ${post.tag}`,
+        width: 1.65,
+        depth: 1.65,
+        storyHeight: 0.58,
+        accentColor: winMeta.accent,
+      });
+      blk.group.add(sign.group);
+      floorSigns.set(floorKey, sign);
+    }
+
     tagObjectTree(blk.group, {
       type: 'blog-post',
       towerId: 'blog-tower',
+      floorKey,
       slug: post.slug,
       label: `FLOOR ${storyNum} · ${post.title.toUpperCase()}`,
       sublabel: `${post.tag} · ${post.date} — CLICK TO READ`,
@@ -634,8 +666,17 @@ export function buildCityScene(): CitySceneHandle {
     cameraQuaternion: THREE.Quaternion,
     drawerOpen: boolean,
     focusedTower: TowerFocusId | null,
+    hoveredFloorKey: string | null,
   ) {
     const smooth = 1 - Math.exp(-dt * 7);
+
+    // Smooth per-floor hover light-up on Blog Tower stories!
+    for (const [key, sign] of floorSigns.entries()) {
+      const target = key === hoveredFloorKey ? 1.0 : 0.0;
+      sign.hoverVal += (target - sign.hoverVal) * Math.min(1, dt * 12);
+      sign.glowMat.opacity = sign.hoverVal * 0.36;
+      sign.frameMat.opacity = sign.hoverVal * 0.95;
+    }
 
     // Smooth per-district dimming & electric Cobalt highlight (Reference 01!)
     for (const d of districtMats) {

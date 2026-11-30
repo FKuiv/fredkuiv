@@ -646,6 +646,7 @@ export function bootCityInSuperposition(): void {
       camera.quaternion,
       isUpperDrawerOpen,
       focusedTower,
+      hoveredBuilding?.floorKey ?? null,
     );
     composer.render();
     updateOverlays(focusedTower);

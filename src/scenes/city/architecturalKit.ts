@@ -441,6 +441,102 @@ export function createUnderConstructionTower(opts: {
   return { group, blocks, hoistedCube, cubeBaseY };
 }
 
+export interface FloorSignHandle {
+  group: THREE.Group;
+  glowMat: THREE.MeshBasicMaterial;
+  frameMat: THREE.LineBasicMaterial;
+  hoverVal: number;
+}
+
+/**
+ * Mounts crisp architectural window-lettering signs onto the front (+Z) and
+ * right (+X) facades of a building floor (like real printed text on office
+ * windows), plus a per-floor hover glow collar that lights up when hovered.
+ */
+export function createFloorWindowSign(opts: {
+  text: string;
+  width: number;
+  depth: number;
+  storyHeight: number;
+  accentColor: string;
+}): FloorSignHandle {
+  const { text, width, depth, storyHeight, accentColor } = opts;
+  const group = new THREE.Group();
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 112;
+  const ctx = canvas.getContext('2d')!;
+
+  // Dark architectural tinted glass backing
+  ctx.fillStyle = '#191719';
+  ctx.fillRect(0, 0, 512, 112);
+
+  // Subtle colored left tab inside window
+  ctx.fillStyle = accentColor;
+  ctx.fillRect(0, 0, 26, 112);
+
+  // Crisp printed window lettering
+  ctx.fillStyle = '#FFF8E9';
+  ctx.font = '700 44px "Sofia Sans Condensed", "Arial Narrow", sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 44, 58);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = 8;
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  const signMat = new THREE.MeshBasicMaterial({ map: tex });
+  const winH = storyHeight * 0.44;
+  const wy = storyHeight * 0.52;
+
+  // Front (+Z) window lettering strip
+  const frontSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(width * 0.84, winH),
+    signMat,
+  );
+  frontSign.position.set(0, wy, depth * 0.5 + 0.036);
+  group.add(frontSign);
+
+  // Right (+X) window lettering strip (visible in isometric & 360° orbit!)
+  const rightSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(depth * 0.84, winH),
+    signMat,
+  );
+  rightSign.rotation.y = Math.PI * 0.5;
+  rightSign.position.set(width * 0.5 + 0.036, wy, 0);
+  group.add(rightSign);
+
+  // Per-floor hover glow overlay (lights up bright Acid Yellow when hovered!)
+  const glowMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(PALETTE.yellow).multiplyScalar(1.3),
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const glowBox = new THREE.Mesh(
+    new THREE.BoxGeometry(width + 0.08, storyHeight + 0.02, depth + 0.08),
+    glowMat,
+  );
+  glowBox.position.set(0, storyHeight * 0.5, 0);
+  group.add(glowBox);
+
+  // Crisp glowing yellow wireframe outline around the hovered story
+  const frameMat = createGlowLineMaterial(PALETTE.yellow, 1.55, 0);
+  const frame = new THREE.LineSegments(
+    new THREE.EdgesGeometry(
+      new THREE.BoxGeometry(width + 0.1, storyHeight + 0.04, depth + 0.1),
+    ),
+    frameMat,
+  );
+  frame.position.set(0, storyHeight * 0.5, 0);
+  group.add(frame);
+
+  return { group, glowMat, frameMat, hoverVal: 0 };
+}
+
 /**
  * Paints a crisp architectural street-block label directly onto the city ground
  * (high-DPI canvas texture so it stays razor-sharp from any 360° orbit angle).
