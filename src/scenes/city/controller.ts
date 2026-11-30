@@ -48,13 +48,49 @@ export function bootCityInSuperposition(): void {
   const canvas = document.getElementById('stage-canvas') as HTMLCanvasElement | null;
   if (!canvas) return;
 
+  const isMobileViewport = () => window.innerWidth <= 820;
+  const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
+  const isMobileOptimized = isCoarsePointer || isMobileViewport();
+
+  function getResponsiveFov(aspect: number): number {
+    const t = THREE.MathUtils.clamp((1.15 - aspect) / (1.15 - 0.45), 0, 1);
+    return THREE.MathUtils.lerp(25, 38, t);
+  }
+
+  function getResponsivePose(preset: CameraPreset): {
+    position: THREE.Vector3;
+    target: THREE.Vector3;
+  } {
+    const base = CAMERA_POSES[preset];
+    const target = base.target.clone();
+    const offset = base.position.clone().sub(base.target);
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+
+    if (aspect < 1.05) {
+      const isWideShot = preset === 'sideview' || preset === 'isometric';
+      const maxScale = isWideShot ? 1.32 : 1.2;
+      const t = THREE.MathUtils.clamp((1.05 - aspect) / (1.05 - 0.45), 0, 1);
+      offset.multiplyScalar(THREE.MathUtils.lerp(1.0, maxScale, t));
+      if (preset === 'sideview') {
+        target.x = 0.15;
+      }
+    }
+
+    return {
+      position: target.clone().add(offset),
+      target,
+    };
+  }
+
   // --- Renderer ---
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
     powerPreference: 'high-performance',
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(
+    Math.min(window.devicePixelRatio || 1, isMobileOptimized ? 1.5 : 2),
+  );
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -62,29 +98,54 @@ export function bootCityInSuperposition(): void {
   renderer.toneMappingExposure = 1.15;
 
   // --- Camera ---
+  const initialAspect = window.innerWidth / Math.max(1, window.innerHeight);
   const camera = new THREE.PerspectiveCamera(
-    25,
-    window.innerWidth / window.innerHeight,
+    getResponsiveFov(initialAspect),
+    initialAspect,
     0.1,
     240,
   );
-  camera.position.copy(CAMERA_POSES.sideview.position);
+  const initialPose = getResponsivePose('sideview');
+  camera.position.copy(initialPose.position);
 
-  // --- Smooth 360° Mouse OrbitControls ---
+  // --- Smooth 360° Orbit + 2-Finger Pan & Zoom Controls ---
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.06;
-  controls.enablePan = false;
+  controls.enablePan = true;
+  controls.screenSpacePanning = true;
+  controls.panSpeed = 0.85;
+  controls.rotateSpeed = 0.78;
+  controls.zoomSpeed = 0.95;
   controls.enableZoom = true;
-  controls.minDistance = 12;
-  controls.maxDistance = 58;
+  controls.minDistance = 10;
+  controls.maxDistance = 62;
   controls.minPolarAngle = 0.25;
   controls.maxPolarAngle = Math.PI * 0.78;
-  controls.target.copy(CAMERA_POSES.sideview.target);
+  controls.touches = {
+    ONE: THREE.TOUCH.ROTATE,
+    TWO: THREE.TOUCH.DOLLY_PAN,
+  };
+  controls.target.copy(initialPose.target);
   controls.update();
 
+  // Keep panning comfortably bounded around the floating city & underworld swarm
+  const PAN_MIN = new THREE.Vector3(-8.5, -4.8, -6.5);
+  const PAN_MAX = new THREE.Vector3(8.5, 6.0, 6.5);
+  const prevTarget = new THREE.Vector3();
+  const targetDelta = new THREE.Vector3();
+
+  function clampPanTarget() {
+    prevTarget.copy(controls.target);
+    controls.target.clamp(PAN_MIN, PAN_MAX);
+    targetDelta.subVectors(controls.target, prevTarget);
+    if (targetDelta.lengthSq() > 0) {
+      camera.position.add(targetDelta);
+    }
+  }
+
   // --- Scene & Dual Procedural HDRI Environments (Night Neon & Blade Runner 2049 Dust) ---
-  const city = buildCityScene();
+  const city = buildCityScene({ mobileOptimized: isMobileOptimized });
   const darkEnvMap = createCyberpunkEnvMap(renderer);
   const lightEnvMap = createBladeRunnerDayEnvMap(renderer);
   city.scene.environment = darkEnvMap;
@@ -119,23 +180,34 @@ export function bootCityInSuperposition(): void {
   let drawerLinkFilter: InputCategory | 'ALL' = 'ALL';
   let lastNonDrawerPreset: CameraPreset = 'sideview';
 
+  let mobileMenuOpen = false;
+  let mobileTimeOpen = false;
+
   let isTransitioning = false;
-  let transitionTargetPos = CAMERA_POSES.sideview.position.clone();
-  let transitionTargetLook = CAMERA_POSES.sideview.target.clone();
+  let transitionTargetPos = initialPose.position.clone();
+  let transitionTargetLook = initialPose.target.clone();
 
   const pointerNdc = new THREE.Vector2(-9, -9);
   const raycaster = new THREE.Raycaster();
   let pointerDownX = 0;
   let pointerDownY = 0;
+  let lastPointerType = 'mouse';
+  let lastMultiTouchTime = 0;
+  const activePointers = new Set<number>();
 
   controls.addEventListener('start', () => {
     isTransitioning = false;
+    document.body.classList.add('mobile-interacted');
   });
 
   // --- HUD Elements ---
   const navBtns = document.querySelectorAll<HTMLButtonElement>('.hud-nav button[data-section]');
+  const navMenuLinks = document.getElementById('nav-menu-links');
+  const mobileMenuToggle = document.getElementById('mobile-menu-toggle') as HTMLButtonElement | null;
   const themeToggleBtn = document.getElementById('theme-toggle') as HTMLButtonElement | null;
   const depthBtns = document.querySelectorAll<HTMLButtonElement>('[data-camera]');
+  const mobileTimeToggle = document.getElementById('mobile-time-toggle') as HTMLButtonElement | null;
+  const mobileResetView = document.getElementById('mobile-reset-view') as HTMLButtonElement | null;
   const filterBtns = document.querySelectorAll<HTMLButtonElement>('[data-filter]');
   const timeSlider = document.getElementById('time-slider') as HTMLInputElement | null;
   const yearBadge = document.getElementById('year-badge');
@@ -160,6 +232,55 @@ export function bootCityInSuperposition(): void {
   const leaderLine = document.getElementById('leader-line');
   const leaderDot = document.getElementById('leader-dot');
 
+  function setMobileMenuOpen(open: boolean) {
+    mobileMenuOpen = open;
+    navMenuLinks?.classList.toggle('open', open);
+    if (mobileMenuToggle) {
+      mobileMenuToggle.setAttribute('aria-expanded', String(open));
+      mobileMenuToggle.setAttribute(
+        'aria-label',
+        open ? 'Close navigation menu' : 'Open navigation menu',
+      );
+      mobileMenuToggle.textContent = open ? 'CLOSE ×' : 'MENU';
+    }
+  }
+
+  function setMobileTimeOpen(open: boolean) {
+    mobileTimeOpen = open;
+    document.body.classList.toggle('mobile-time-open', open);
+    if (mobileTimeToggle) {
+      mobileTimeToggle.classList.toggle('active', open);
+      mobileTimeToggle.setAttribute('aria-expanded', String(open));
+    }
+  }
+
+  mobileMenuToggle?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setMobileMenuOpen(!mobileMenuOpen);
+  });
+
+  mobileTimeToggle?.addEventListener('click', () => {
+    setMobileMenuOpen(false);
+    setMobileTimeOpen(!mobileTimeOpen);
+  });
+
+  mobileResetView?.addEventListener('click', () => {
+    setMobileMenuOpen(false);
+    setCameraPreset(lastNonDrawerPreset);
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!mobileMenuOpen) return;
+    const target = e.target as Node | null;
+    if (
+      target &&
+      !navMenuLinks?.contains(target) &&
+      !mobileMenuToggle?.contains(target)
+    ) {
+      setMobileMenuOpen(false);
+    }
+  });
+
   function applyTheme(next: SceneTheme) {
     theme = next;
     localStorage.setItem('city-theme', theme);
@@ -183,12 +304,17 @@ export function bootCityInSuperposition(): void {
     if (preset !== 'drawer' && preset !== 'drawer-swarm') {
       lastNonDrawerPreset = preset;
     }
-    transitionTargetPos = CAMERA_POSES[preset].position.clone();
-    transitionTargetLook = CAMERA_POSES[preset].target.clone();
+    const pose = getResponsivePose(preset);
+    transitionTargetPos = pose.position.clone();
+    transitionTargetLook = pose.target.clone();
     isTransitioning = true;
     depthBtns.forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.camera === preset);
     });
+    document.body.classList.toggle(
+      'mobile-swarm-active',
+      preset === 'swarm' || preset === 'drawer-swarm',
+    );
     if (preset === 'swarm' && !selectedCellId && !activeSection) {
       selectCell('engines-of-creation');
     }
@@ -196,6 +322,7 @@ export function bootCityInSuperposition(): void {
 
   function selectCell(id: string | null) {
     selectedCellId = id;
+    document.body.classList.toggle('mobile-cell-open', Boolean(id));
     if (!id || !cellCard) {
       cellCard?.classList.remove('visible');
       cellReticle?.classList.remove('visible');
@@ -272,6 +399,7 @@ export function bootCityInSuperposition(): void {
       customTower?: TowerFocusId;
     },
   ) {
+    setMobileMenuOpen(false);
     selectCell(null);
     hoverTooltip?.classList.remove('visible');
     hoveredBuilding = null;
@@ -286,6 +414,7 @@ export function bootCityInSuperposition(): void {
     drawerEl?.classList.toggle('centered', activeLayout === 'center');
     refreshDrawer();
     drawerEl?.classList.add('open');
+    document.body.classList.add('mobile-drawer-open');
 
     // Camera choreography:
     // - Specific blog post -> zoom directly into that exact building floor!
@@ -310,6 +439,7 @@ export function bootCityInSuperposition(): void {
     activeCustomTower = null;
     navBtns.forEach((b) => b.classList.remove('active'));
     drawerEl?.classList.remove('open');
+    document.body.classList.remove('mobile-drawer-open');
     leaderSvg?.classList.remove('visible');
     if (restoreCamera) setCameraPreset(lastNonDrawerPreset);
   }
@@ -318,6 +448,7 @@ export function bootCityInSuperposition(): void {
     btn.addEventListener('click', () => {
       const sec = btn.dataset.section as SectionId | undefined;
       if (!sec) return;
+      setMobileMenuOpen(false);
       if (activeSection === sec && !activePostSlug && activeLayout === 'center') {
         closeDrawer();
       } else {
@@ -328,7 +459,10 @@ export function bootCityInSuperposition(): void {
 
   drawerCloseBtn?.addEventListener('click', () => closeDrawer());
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && activeSection) closeDrawer();
+    if (e.key === 'Escape') {
+      if (mobileMenuOpen) setMobileMenuOpen(false);
+      else if (activeSection) closeDrawer();
+    }
   });
 
   cellCardClose?.addEventListener('click', () => selectCell(null));
@@ -337,7 +471,11 @@ export function bootCityInSuperposition(): void {
     btn.addEventListener('click', () => {
       const p = btn.dataset.camera as CameraPreset | undefined;
       if (p && p in CAMERA_POSES) {
+        setMobileMenuOpen(false);
         if (activeSection) closeDrawer(false);
+        if (isMobileViewport() && p !== 'swarm' && selectedCellId) {
+          selectCell(null);
+        }
         setCameraPreset(p);
       }
     });
@@ -386,11 +524,29 @@ export function bootCityInSuperposition(): void {
   }
 
   canvas.addEventListener('pointerdown', (e) => {
+    activePointers.add(e.pointerId);
+    if (activePointers.size > 1) {
+      lastMultiTouchTime = performance.now();
+    }
     pointerDownX = e.clientX;
     pointerDownY = e.clientY;
+    lastPointerType = e.pointerType;
+    if (mobileMenuOpen) setMobileMenuOpen(false);
   });
 
+  const handlePointerRelease = (e: PointerEvent) => {
+    if (activePointers.size > 1) {
+      lastMultiTouchTime = performance.now();
+    }
+    activePointers.delete(e.pointerId);
+  };
+  window.addEventListener('pointerup', handlePointerRelease);
+  window.addEventListener('pointercancel', handlePointerRelease);
+
   window.addEventListener('pointermove', (e) => {
+    // Skip hover raycasting & desktop tooltips for touch gestures
+    if (e.pointerType === 'touch') return;
+
     if (activeSection) {
       hoveredCellId = null;
       hoveredBuilding = null;
@@ -460,8 +616,13 @@ export function bootCityInSuperposition(): void {
   });
 
   canvas.addEventListener('click', (e) => {
+    // Never treat the release of a 2-finger pan/pinch gesture as a tap
+    if (performance.now() - lastMultiTouchTime < 350) return;
+
     const moved = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
-    if (moved > 6) return;
+    const maxMove = lastPointerType === 'touch' ? 14 : 6;
+    if (moved > maxMove) return;
+
     if (activeSection) {
       closeDrawer();
       return;
@@ -554,11 +715,19 @@ export function bootCityInSuperposition(): void {
 
   window.addEventListener('resize', () => {
     const w = window.innerWidth;
-    const h = window.innerHeight;
-    camera.aspect = w / h;
+    const h = Math.max(1, window.innerHeight);
+    const aspect = w / h;
+    camera.aspect = aspect;
+    camera.fov = getResponsiveFov(aspect);
     camera.updateProjectionMatrix();
+    renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio || 1, isCoarsePointer || w <= 820 ? 1.5 : 2),
+    );
     renderer.setSize(w, h);
     composer.setSize(w, h);
+    if (!isMobileViewport() && mobileMenuOpen) {
+      setMobileMenuOpen(false);
+    }
   });
 
   (window as unknown as Record<string, unknown>).__city = {
@@ -580,8 +749,11 @@ export function bootCityInSuperposition(): void {
   const projVec = new THREE.Vector3();
 
   function updateOverlays(focusedTower: TowerFocusId | null) {
-    // 1. Live dotted yellow leader line ONLY in right-side ('side') drawer mode!
+    const mobile = isMobileViewport();
+
+    // 1. Live dotted yellow leader line ONLY in desktop right-side ('side') drawer mode!
     if (
+      !mobile &&
       activeSection &&
       activeLayout === 'side' &&
       drawerEl &&
@@ -637,10 +809,14 @@ export function bootCityInSuperposition(): void {
     cellReticle.classList.add('visible');
 
     if (selectedCellId && cellCard) {
-      const placeLeft = sx > window.innerWidth * 0.62;
-      const cx = placeLeft ? Math.max(24, sx - 332) : Math.min(window.innerWidth - 310, sx + 56);
-      const cy = THREE.MathUtils.clamp(sy - 64, 96, window.innerHeight - 230);
-      cellCard.style.transform = `translate(${cx}px, ${cy}px)`;
+      if (mobile) {
+        cellCard.style.transform = '';
+      } else {
+        const placeLeft = sx > window.innerWidth * 0.62;
+        const cx = placeLeft ? Math.max(24, sx - 332) : Math.min(window.innerWidth - 310, sx + 56);
+        const cy = THREE.MathUtils.clamp(sy - 64, 96, window.innerHeight - 230);
+        cellCard.style.transform = `translate(${cx}px, ${cy}px)`;
+      }
     }
   }
 
@@ -688,6 +864,7 @@ export function bootCityInSuperposition(): void {
     renderer.toneMappingExposure = THREE.MathUtils.lerp(1.15, 1.06, lightMix);
 
     controls.update();
+    clampPanTarget();
     city.update(
       elapsed,
       dt,

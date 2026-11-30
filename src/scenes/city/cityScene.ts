@@ -150,7 +150,7 @@ function buildDistantMegacity(
 
   for (let i = 0; i < count; i++) {
     const angle = (i / count) * Math.PI * 2 + (rand() - 0.5) * 0.1;
-    const dist = 52 + rand() * 34;
+    const dist = 64 + rand() * 32;
     const w = 3.5 + rand() * 6.5;
     const d = 3.5 + rand() * 6.5;
     const h = 14 + rand() * 34;
@@ -190,7 +190,7 @@ function buildDistantMegacity(
   return spinners;
 }
 
-export function buildCityScene(): CitySceneHandle {
+export function buildCityScene(opts?: { mobileOptimized?: boolean }): CitySceneHandle {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(PALETTE.void);
   const fog = new THREE.FogExp2(0x0f0e1a, 0.0115);
@@ -219,7 +219,8 @@ export function buildCityScene(): CitySceneHandle {
   const keyLight = new THREE.DirectionalLight(0xfff1d6, 2.35);
   keyLight.position.set(-14, 22, 18);
   keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(2048, 2048);
+  const shadowRes = opts?.mobileOptimized ? 1024 : 2048;
+  keyLight.shadow.mapSize.set(shadowRes, shadowRes);
   keyLight.shadow.camera.near = 2;
   keyLight.shadow.camera.far = 65;
   keyLight.shadow.camera.left = -16;

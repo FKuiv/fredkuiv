@@ -6,7 +6,7 @@ import '../styles/global.css';
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" href="/favicon.ico" />
     <title>Fred Kuiv — City in Superposition</title>
@@ -29,13 +29,25 @@ import '../styles/global.css';
       <div class="brand-sub font-display">CITY IN SUPERPOSITION</div>
     </header>
 
-    <!-- Top-Right Navigation -->
+    <!-- Top-Right Navigation (Desktop Pill Bar / Mobile Compact Theme + Menu Popover) -->
     <nav class="hud-nav" aria-label="Primary navigation">
-      <button type="button" data-section="cv">CV</button>
-      <button type="button" data-section="hobbies">HOBBIES</button>
-      <button type="button" data-section="blog">BLOG</button>
-      <button type="button" data-section="links">LINKS</button>
+      <div id="nav-menu-links" class="nav-links" role="menu">
+        <button type="button" data-section="cv" role="menuitem">CV</button>
+        <button type="button" data-section="hobbies" role="menuitem">HOBBIES</button>
+        <button type="button" data-section="blog" role="menuitem">BLOG</button>
+        <button type="button" data-section="links" role="menuitem">LINKS</button>
+      </div>
       <button type="button" id="theme-toggle" class="theme-toggle-btn" aria-label="Switch to Blade Runner 2049 light mode">☀ 2049</button>
+      <button
+        type="button"
+        id="mobile-menu-toggle"
+        class="mobile-menu-btn"
+        aria-expanded="false"
+        aria-controls="nav-menu-links"
+        aria-label="Open navigation menu"
+      >
+        MENU
+      </button>
     </nav>
 
     <!-- Left Margin Vertical Zone Markers -->
@@ -45,22 +57,46 @@ import '../styles/global.css';
       <span class="zone-label muted font-cond">THE SWARM // WHAT BUILDS ME</span>
     </aside>
 
-    <!-- Right Margin Camera / Depth Rail -->
+    <!-- Right Margin Camera Rail (Desktop) / Bottom Dock (Mobile) -->
     <aside class="depth-rail" aria-label="Camera vantage selector">
       <button type="button" data-camera="sideview" class="depth-btn active font-cond">
-        SIDEVIEW
+        <span class="label-full">SIDEVIEW</span>
+        <span class="label-short" aria-hidden="true">SIDE</span>
       </button>
       <span class="depth-line" aria-hidden="true"></span>
       <button type="button" data-camera="isometric" class="depth-btn font-cond">
-        ISOMETRIC
+        <span class="label-full">ISOMETRIC</span>
+        <span class="label-short" aria-hidden="true">ISO</span>
       </button>
       <span class="depth-line" aria-hidden="true"></span>
       <button type="button" data-camera="rooftop" class="depth-btn font-cond">
-        ROOFTOP
+        <span class="label-full">ROOFTOP</span>
+        <span class="label-short" aria-hidden="true">ROOF</span>
       </button>
       <span class="depth-line" aria-hidden="true"></span>
       <button type="button" data-camera="swarm" class="depth-btn font-cond">
-        SWARM
+        <span class="label-full">SWARM</span>
+        <span class="label-short" aria-hidden="true">SWARM</span>
+      </button>
+      <span class="mobile-dock-sep" aria-hidden="true"></span>
+      <button
+        type="button"
+        id="mobile-time-toggle"
+        class="depth-btn mobile-dock-btn font-cond"
+        aria-expanded="false"
+        aria-controls="time-hud"
+        aria-label="Toggle time scrubber"
+      >
+        TIME
+      </button>
+      <button
+        type="button"
+        id="mobile-reset-view"
+        class="depth-btn mobile-dock-btn mobile-reset-btn font-cond"
+        aria-label="Reset camera view"
+        title="Reset view"
+      >
+        ↺
       </button>
     </aside>
 
@@ -102,12 +138,12 @@ import '../styles/global.css';
     <aside id="editorial-drawer" class="editorial-drawer" aria-label="Portfolio content drawer">
       <div class="ed-header">
         <span id="drawer-kicker" class="ed-kicker font-cond">OUT // CV &amp; WORK</span>
-        <button id="drawer-close" type="button" class="ed-close font-cond">CLOSE [ESC]</button>
+        <button id="drawer-close" type="button" class="ed-close font-cond">CLOSE <span class="desktop-only">[ESC]</span></button>
       </div>
       <div id="drawer-body" class="ed-body"></div>
     </aside>
 
-    <!-- Bottom-Left Swarm Category Filter Pills -->
+    <!-- Bottom-Left Swarm Category Filter Pills (Desktop) / Swarm Strip (Mobile) -->
     <div class="swarm-filters" role="group" aria-label="Filter idea swarm">
       <button type="button" data-filter="ALL" class="filter-pill active font-cond">ALL</button>
       <button type="button" data-filter="BOOK" class="filter-pill font-cond">BOOKS</button>
@@ -127,8 +163,13 @@ import '../styles/global.css';
       <div id="hover-tooltip-sub" class="hover-tooltip-sub font-cond"></div>
     </div>
 
-    <!-- Bottom Center Time Scrubber -->
-    <footer class="time-hud" aria-label="Timeline scrubber">
+    <!-- Mobile Touch Gesture Hint (auto-hides after interaction or when panels open) -->
+    <div id="mobile-hint" class="mobile-hint font-cond" aria-hidden="true">
+      1 FINGER SPIN · 2 FINGERS PAN &amp; ZOOM · TAP BUILDINGS
+    </div>
+
+    <!-- Bottom Center Time Scrubber (Always visible on desktop, toggled on mobile) -->
+    <footer id="time-hud" class="time-hud" aria-label="Timeline scrubber">
       <div class="time-header font-cond">
         <span class="time-kicker">TIME SCRUBBER</span>
         <span id="year-badge" class="time-badge">2026 [NOW]</span>
