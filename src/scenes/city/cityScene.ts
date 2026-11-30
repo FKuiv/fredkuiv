@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import {
+  type DistrictMaterialHandle,
   PALETTE,
-  createArchitecturalMaterial,
+  createCyberpunkSkyMaterial,
   createGlowMaterial,
-  createInkEdgeMaterial,
+  createSharedPBRMaterials,
+  updateDistrictPBRState,
 } from './materials';
 import {
   type ConstructionTowerHandle,
@@ -11,6 +13,7 @@ import {
   type LatticeCraneHandle,
   type StoryBlock,
   type SuperpositionHouseHandle,
+  createCyberStreetLamp,
   createFinishedTower,
   createFloorWindowSign,
   createLatticeCrane,
@@ -50,7 +53,6 @@ export interface CameraPose {
 }
 
 export const CAMERA_POSES: Record<CameraPreset, CameraPose> = {
-  // Balanced hero sideview framing both the upper city AND the lower glowing cell swarm
   sideview: {
     position: new THREE.Vector3(6.2, 3.2, 36.5),
     target: new THREE.Vector3(0.4, 0.3, 0),
@@ -63,17 +65,14 @@ export const CAMERA_POSES: Record<CameraPreset, CameraPose> = {
     position: new THREE.Vector3(11.8, 8.2, 15.2),
     target: new THREE.Vector3(3.2, 3.2, 0.5),
   },
-  // Underside focus: frames Voronoi canopy across top 25% & luminous idea cells front-and-center
   swarm: {
     position: new THREE.Vector3(0.6, -3.5, 18.8),
     target: new THREE.Vector3(0.2, -3.1, 0),
   },
-  // Drawer-open isometric focus for CV & BLOG: shifts the city cleanly to the left 50%
   drawer: {
     position: new THREE.Vector3(16.5, 11.4, 24.5),
     target: new THREE.Vector3(5.8, 2.2, 0.2),
   },
-  // Drawer-open underside focus for LINKS & HOBBIES: pivots under the city & shifts swarm left!
   'drawer-swarm': {
     position: new THREE.Vector3(3.6, -3.4, 22.8),
     target: new THREE.Vector3(3.6, -3.1, 0),
@@ -84,6 +83,14 @@ interface ModularBuildingEntry {
   blocks: StoryBlock[];
   minYear: number;
   fullYear: number;
+}
+
+interface TrafficSpinner {
+  mesh: THREE.Group;
+  angle: number;
+  radius: number;
+  y: number;
+  speed: number;
 }
 
 export interface CitySceneHandle {
@@ -108,67 +115,224 @@ export interface CitySceneHandle {
   ) => void;
 }
 
+/**
+ * Builds the distant Blade Runner 2049 megacity silhouette ring fading into smog
+ * so 360° orbiting reveals a vast, cinematic cyberpunk metropolis atmosphere.
+ */
+function buildDistantMegacity(
+  scene: THREE.Scene,
+  distantMat: THREE.MeshStandardMaterial,
+): TrafficSpinner[] {
+  const silhouetteMat = distantMat.clone();
+  silhouetteMat.color.setHex(0x161724);
+  silhouetteMat.emissiveIntensity = 0.24;
+  silhouetteMat.roughness = 0.92;
+  silhouetteMat.metalness = 0.2;
+
+  const count = 42;
+  const geom = new THREE.BoxGeometry(1, 1, 1);
+  const instanced = new THREE.InstancedMesh(geom, silhouetteMat, count);
+  const dummy = new THREE.Object3D();
+
+  let seed = 909;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2 + (rand() - 0.5) * 0.1;
+    const dist = 52 + rand() * 34;
+    const w = 3.5 + rand() * 6.5;
+    const d = 3.5 + rand() * 6.5;
+    const h = 14 + rand() * 34;
+    dummy.position.set(Math.cos(angle) * dist, h * 0.5 - 12, Math.sin(angle) * dist);
+    dummy.rotation.y = rand() * Math.PI;
+    dummy.scale.set(w, h, d);
+    dummy.updateMatrix();
+    instanced.setMatrixAt(i, dummy.matrix);
+  }
+  instanced.instanceMatrix.needsUpdate = true;
+  scene.add(instanced);
+
+  // Subtle distant flying spinner / drone traffic gliding through the haze
+  const spinners: TrafficSpinner[] = [];
+  const headMat = createGlowMaterial(PALETTE.cyan, 1.8);
+  const tailMat = createGlowMaterial(PALETTE.pink, 1.8);
+  const hullMat = new THREE.MeshBasicMaterial({ color: 0x141520 });
+
+  for (let i = 0; i < 14; i++) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1, 0.18), hullMat);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.14), headMat);
+    head.position.x = 0.22;
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 0.14), tailMat);
+    tail.position.x = -0.24;
+    g.add(body, head, tail);
+
+    const radius = 16 + (i % 5) * 5.2;
+    const y = 1.5 + (i % 6) * 1.45;
+    const angle = (i / 14) * Math.PI * 2;
+    const dir = i % 2 === 0 ? 1 : -1;
+    const speed = (0.14 + (i % 4) * 0.045) * dir;
+    scene.add(g);
+    spinners.push({ mesh: g, angle, radius, y, speed });
+  }
+
+  return spinners;
+}
+
 export function buildCityScene(): CitySceneHandle {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(PALETTE.ink);
+  scene.background = new THREE.Color(PALETTE.void);
+  scene.fog = new THREE.FogExp2(0x0f0e1a, 0.0115);
+
+  // Blade Runner 2049 Atmospheric Sky Dome
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(125, 32, 20),
+    createCyberpunkSkyMaterial(),
+  );
+  scene.add(skyDome);
+
+  // --- SHARED PBR MATERIALS ---
+  const shared = createSharedPBRMaterials();
+
+  // Distant Megacity Silhouettes & Flying Spinners
+  const spinners = buildDistantMegacity(scene, shared.bg.facadeMat);
+
+  // --- PHYSICALLY-BASED CYBERPUNK LIGHTING RIG ---
+  // 1. Soft atmospheric hemisphere bounce (cool cobalt zenith / warm underworld magenta-violet)
+  const hemiLight = new THREE.HemisphereLight(0x5275ff, 0x2a1428, 0.85);
+  scene.add(hemiLight);
+
+  // 2. Primary Key Directional Light (Warm Paper / Sodium moonlight from upper front-left)
+  const keyLight = new THREE.DirectionalLight(0xfff1d6, 2.35);
+  keyLight.position.set(-14, 22, 18);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.set(2048, 2048);
+  keyLight.shadow.camera.near = 2;
+  keyLight.shadow.camera.far = 65;
+  keyLight.shadow.camera.left = -16;
+  keyLight.shadow.camera.right = 16;
+  keyLight.shadow.camera.top = 16;
+  keyLight.shadow.camera.bottom = -12;
+  keyLight.shadow.bias = -0.0006;
+  scene.add(keyLight);
+
+  // 3. Electric Cobalt Rim Light (crisp Blade Runner silhouette separation from rear-right)
+  const rimLight = new THREE.DirectionalLight(PALETTE.cobalt, 1.75);
+  rimLight.position.set(18, 12, -16);
+  scene.add(rimLight);
+
+  // 4. Practical Point Lights anchored to key architectural districts
+  const siteFloodLight = new THREE.PointLight(PALETTE.yellow, 14, 16, 1.5);
+  siteFloodLight.position.set(0.2, 6.2, 2.2);
+  scene.add(siteFloodLight);
+
+  const pinkHoloLight = new THREE.PointLight(PALETTE.pink, 12, 14, 1.6);
+  pinkHoloLight.position.set(6.8, 4.4, 1.4);
+  scene.add(pinkHoloLight);
+
+  const cvNeonLight = new THREE.PointLight(PALETTE.cobalt, 13, 15, 1.5);
+  cvNeonLight.position.set(-4.8, 3.6, 2.8);
+  scene.add(cvNeonLight);
+
+  const underworldReactorLight = new THREE.PointLight(PALETTE.cyan, 16, 18, 1.4);
+  underworldReactorLight.position.set(0, -2.9, 1.5);
+  scene.add(underworldReactorLight);
+
+  const underworldWarmLight = new THREE.PointLight(PALETTE.amber, 8, 15, 1.6);
+  underworldWarmLight.position.set(4.5, -3.2, 1.0);
+  scene.add(underworldWarmLight);
 
   const cityRoot = new THREE.Group();
   scene.add(cityRoot);
 
-  // Per-district architectural cel materials for selective dimming & causality highlighting
-  const matCV = createArchitecturalMaterial();
-  const matSite = createArchitecturalMaterial();
-  const matBlog = createArchitecturalMaterial();
-  const matBg = createArchitecturalMaterial();
-  const inkMat = createInkEdgeMaterial();
+  // --- 1. WET CYBERPUNK FLOATING MEGASTRUCTURE PLATFORM DECK ---
+  const slabW = 17.8;
+  const slabD = 10.8;
+  const slabH = 0.44;
 
-  // --- 1. FLOATING CITY PLATFORM SLAB (Split Cobalt Left / Warm Cream Right) ---
-  const slabW = 17.6;
-  const slabD = 10.6;
-  const slabH = 0.34;
+  // Main wet rain-slicked concrete/asphalt top deck + dark titanium structural underside
+  const mainDeck = new THREE.Mesh(new THREE.BoxGeometry(slabW, slabH, slabD), [
+    shared.darkSteel,
+    shared.darkSteel,
+    shared.wetDeck, // Top road/plaza surface
+    shared.darkSteel, // Structural titanium underbelly
+    shared.darkSteel,
+    shared.darkSteel,
+  ]);
+  mainDeck.position.set(0, -slabH * 0.5, 0);
+  mainDeck.receiveShadow = true;
+  mainDeck.castShadow = true;
+  cityRoot.add(mainDeck);
 
-  const leftSlabGeom = new THREE.BoxGeometry(slabW * 0.5, slabH, slabD);
-  const leftSlab = new THREE.Mesh(
-    leftSlabGeom,
-    new THREE.MeshBasicMaterial({ color: PALETTE.cobalt }),
+  // Heavy industrial dark-steel perimeter armor trim around the floating island
+  const rimThick = 0.18;
+  const rimH = 0.52;
+  const addRim = (w: number, h: number, d: number, x: number, y: number, z: number) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), shared.darkSteel);
+    m.position.set(x, y, z);
+    m.receiveShadow = true;
+    m.castShadow = true;
+    cityRoot.add(m);
+  };
+  addRim(slabW + rimThick * 2, rimH, rimThick, 0, -slabH * 0.5 + 0.02, slabD * 0.5 + rimThick * 0.5);
+  addRim(slabW + rimThick * 2, rimH, rimThick, 0, -slabH * 0.5 + 0.02, -slabD * 0.5 - rimThick * 0.5);
+  addRim(rimThick, rimH, slabD, -slabW * 0.5 - rimThick * 0.5, -slabH * 0.5 + 0.02, 0);
+  addRim(rimThick, rimH, slabD, slabW * 0.5 + rimThick * 0.5, -slabH * 0.5 + 0.02, 0);
+
+  // Signature Split Glowing Perimeter Curb Strips (Hyper Cobalt Left / Warm Paper-Yellow Right!)
+  const leftCurb = new THREE.Mesh(
+    new THREE.BoxGeometry(slabW * 0.49, 0.045, 0.06),
+    createGlowMaterial(PALETTE.cobalt, 1.75),
   );
-  leftSlab.position.set(-slabW * 0.25, -slabH * 0.5, 0);
-  leftSlab.add(new THREE.LineSegments(new THREE.EdgesGeometry(leftSlabGeom), inkMat));
-  cityRoot.add(leftSlab);
+  leftCurb.position.set(-slabW * 0.25, 0.03, slabD * 0.5 + 0.09);
+  cityRoot.add(leftCurb);
 
-  const rightSlabGeom = new THREE.BoxGeometry(slabW * 0.5, slabH, slabD);
-  const rightSlab = new THREE.Mesh(
-    rightSlabGeom,
-    new THREE.MeshBasicMaterial({ color: PALETTE.paper }),
+  const rightCurb = new THREE.Mesh(
+    new THREE.BoxGeometry(slabW * 0.49, 0.045, 0.06),
+    createGlowMaterial(PALETTE.yellow, 1.55),
   );
-  rightSlab.position.set(slabW * 0.25, -slabH * 0.5, 0);
-  rightSlab.add(new THREE.LineSegments(new THREE.EdgesGeometry(rightSlabGeom), inkMat));
-  cityRoot.add(rightSlab);
+  rightCurb.position.set(slabW * 0.25, 0.03, slabD * 0.5 + 0.09);
+  cityRoot.add(rightCurb);
 
-  // Crisp etched street grid on top of platform
-  const gridPts: number[] = [];
-  const gy = 0.015;
-  for (let x = -slabW * 0.5 + 1.46; x < slabW * 0.5; x += 1.46) {
-    gridPts.push(x, gy, -slabD * 0.5, x, gy, slabD * 0.5);
+  // Subtle wet road lane markings across the foreground avenue
+  const laneDashMat = new THREE.MeshBasicMaterial({
+    color: PALETTE.yellow,
+    transparent: true,
+    opacity: 0.55,
+  });
+  for (let x = -7.6; x <= 7.6; x += 1.25) {
+    const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.055), laneDashMat);
+    dash.rotation.x = -Math.PI * 0.5;
+    dash.position.set(x, 0.012, 2.75);
+    cityRoot.add(dash);
   }
-  for (let z = -slabD * 0.5 + 1.5; z < slabD * 0.5; z += 1.5) {
-    gridPts.push(-slabW * 0.5, gy, z, slabW * 0.5, gy, z);
-  }
-  const gridGeom = new THREE.BufferGeometry();
-  gridGeom.setAttribute('position', new THREE.Float32BufferAttribute(gridPts, 3));
-  cityRoot.add(new THREE.LineSegments(gridGeom, createInkEdgeMaterial(0.35)));
 
-  // --- 1B. GROUND STREET BLOCK MARKINGS & STREET SIGN TOTEMS ---
+  // Blade Runner Cyberpunk Street Lamps along the wet avenue
+  const lampConfigs: { x: number; z: number; rotY: number; col: number }[] = [
+    { x: -7.8, z: 2.3, rotY: 0, col: PALETTE.cyan },
+    { x: -3.2, z: 2.3, rotY: 0, col: PALETTE.paper },
+    { x: 2.2, z: 2.3, rotY: 0, col: PALETTE.yellow },
+    { x: 7.4, z: 2.3, rotY: Math.PI, col: PALETTE.pink },
+  ];
+  for (const lc of lampConfigs) {
+    const lamp = createCyberStreetLamp(lc.col, shared);
+    lamp.position.set(lc.x, 0, lc.z);
+    lamp.rotation.y = lc.rotY;
+    cityRoot.add(lamp);
+  }
+
+  // --- 1B. GROUND STREET BLOCK PLATES & HOLOGRAPHIC STREET SIGNS ---
   const cvPlate = createStreetBlockPlate({
     label: 'CV // CAREER AVE',
     sublabel: 'BLOCK 01 · WORK & MILESTONES',
     width: 3.7,
     depth: 1.35,
-    bgColor: '#FFF8E9',
-    fgColor: '#191719',
     accentColor: '#FFE347',
   });
-  cvPlate.position.set(-5.6, 0.025, 4.1);
+  cvPlate.position.set(-5.6, 0.02, 4.1);
   cityRoot.add(cvPlate);
 
   const buildPlate = createStreetBlockPlate({
@@ -176,11 +340,9 @@ export function buildCityScene(): CitySceneHandle {
     sublabel: 'ACTIVE CONSTRUCTION · QUANTUM',
     width: 3.9,
     depth: 1.35,
-    bgColor: '#191719',
-    fgColor: '#FFF8E9',
-    accentColor: '#FFE347',
+    accentColor: '#2CE6FF',
   });
-  buildPlate.position.set(0.15, 0.025, 4.1);
+  buildPlate.position.set(0.15, 0.02, 4.1);
   cityRoot.add(buildPlate);
 
   const blogPlate = createStreetBlockPlate({
@@ -188,35 +350,27 @@ export function buildCityScene(): CitySceneHandle {
     sublabel: 'BLOCK 03 · ESSAYS & NOTES',
     width: 3.6,
     depth: 1.35,
-    bgColor: '#2146E8',
-    fgColor: '#FFF8E9',
     accentColor: '#FF4F9A',
   });
-  blogPlate.position.set(5.45, 0.025, 4.1);
+  blogPlate.position.set(5.45, 0.02, 4.1);
   cityRoot.add(blogPlate);
 
-  // Minimalist upright street signs at block corners
-  const signCV = createStreetSign({ text: '01 · CAREER AVE', accentColor: PALETTE.yellow });
+  const signCV = createStreetSign({ text: '01 · CAREER AVE', accentColor: PALETTE.yellow, shared });
   signCV.position.set(-7.6, 0, 3.1);
   cityRoot.add(signCV);
 
-  const signSite = createStreetSign({ text: '02 · AGE 22 SITE', accentColor: PALETTE.pink });
+  const signSite = createStreetSign({ text: '02 · AGE 22 SITE', accentColor: PALETTE.pink, shared });
   signSite.position.set(-1.95, 0, 3.1);
   cityRoot.add(signSite);
 
-  const signBlog = createStreetSign({ text: '03 · DISPATCH SQ', accentColor: PALETTE.cobalt });
+  const signBlog = createStreetSign({ text: '03 · DISPATCH SQ', accentColor: PALETTE.cobalt, shared });
   signBlog.position.set(3.45, 0, 3.1);
   cityRoot.add(signBlog);
 
-  // Subtle glowing Acid Yellow horizon accent line behind city
-  const horizonGeom = new THREE.PlaneGeometry(48, 0.045);
-  const horizonBar = new THREE.Mesh(horizonGeom, createGlowMaterial(PALETTE.yellow, 1.35));
-  horizonBar.position.set(0, -0.02, -8.0);
-  cityRoot.add(horizonBar);
-
-  // --- 2. COMPLETED ARCHITECTURAL SKYLINE (MODULAR STORY-BY-STORY) ---
+  // --- 2. COMPLETED CYBERPUNK ARCHITECTURAL SKYLINE (MODULAR STORY-BY-STORY) ---
   const modularBuildings: ModularBuildingEntry[] = [];
   const interactiveBuildingMeshes: THREE.Mesh[] = [];
+  const allBeacons: THREE.Mesh[] = [];
 
   const tagObjectTree = (root: THREE.Object3D, meta: BuildingClickMeta) => {
     root.traverse((obj) => {
@@ -228,7 +382,7 @@ export function buildCityScene(): CitySceneHandle {
   };
 
   const registerModular = (
-    handle: { group: THREE.Group; blocks: StoryBlock[] },
+    handle: { group: THREE.Group; blocks: StoryBlock[]; beacons: THREE.Mesh[] },
     x: number,
     z: number,
     minYear: number,
@@ -238,6 +392,7 @@ export function buildCityScene(): CitySceneHandle {
     handle.group.position.set(x, 0, z);
     cityRoot.add(handle.group);
     modularBuildings.push({ blocks: handle.blocks, minYear, fullYear });
+    allBeacons.push(...handle.beacons);
     if (meta) tagObjectTree(handle.group, meta);
   };
 
@@ -257,7 +412,7 @@ export function buildCityScene(): CitySceneHandle {
     anchor: new THREE.Vector3(2.4, 2.5, 1.1),
   };
 
-  // Far-left low modernist block (early foundations)
+  // Far-left brutalist block with rooftop helipad
   registerModular(
     createFinishedTower({
       width: 1.55,
@@ -265,9 +420,10 @@ export function buildCityScene(): CitySceneHandle {
       stories: 3,
       storyHeight: 0.62,
       tiers: 1,
-      windowStyle: 'grid',
-      material: matCV,
-      inkMaterial: inkMat,
+      accentColor: PALETTE.cobalt,
+      helipad: true,
+      district: shared.cv,
+      shared,
     }),
     -7.0,
     0.4,
@@ -276,7 +432,7 @@ export function buildCityScene(): CitySceneHandle {
     cvMeta,
   );
 
-  // Left-wing tall stepped skyscraper with spire
+  // Left-wing tall stepped skyscraper with comms spire & vertical neon billboard
   registerModular(
     createFinishedTower({
       width: 1.65,
@@ -284,10 +440,18 @@ export function buildCityScene(): CitySceneHandle {
       stories: 6,
       storyHeight: 0.6,
       tiers: 3,
-      windowStyle: 'ribbons',
+      accentColor: PALETTE.cobalt,
       antenna: true,
-      material: matCV,
-      inkMaterial: inkMat,
+      billboard: {
+        title: 'FRED\nKUIV',
+        subtitle: 'SECTOR 01 · CV',
+        code: 'SYS // 2026',
+        primary: '#2CE6FF',
+        secondary: '#FFE347',
+        side: 'front',
+      },
+      district: shared.cv,
+      shared,
     }),
     -5.4,
     -1.0,
@@ -296,7 +460,7 @@ export function buildCityScene(): CitySceneHandle {
     cvMeta,
   );
 
-  // Left-mid bold tower (CV Spire Hero)
+  // Left-mid bold CV Spire Hero with spire & vertical billboard
   registerModular(
     createFinishedTower({
       width: 1.75,
@@ -304,10 +468,18 @@ export function buildCityScene(): CitySceneHandle {
       stories: 7,
       storyHeight: 0.6,
       tiers: 2,
-      windowStyle: 'ribbons',
+      accentColor: PALETTE.cyan,
       antenna: true,
-      material: matCV,
-      inkMaterial: inkMat,
+      billboard: {
+        title: 'BUILD\nSELF',
+        subtitle: 'ENGINEERING',
+        code: '01 · CAREER',
+        primary: '#2146E8',
+        secondary: '#FF4F9A',
+        side: 'front',
+      },
+      district: shared.cv,
+      shared,
     }),
     -3.55,
     0.2,
@@ -324,9 +496,9 @@ export function buildCityScene(): CitySceneHandle {
       stories: 2,
       storyHeight: 0.62,
       tiers: 1,
-      windowStyle: 'grid',
-      material: matCV,
-      inkMaterial: inkMat,
+      accentColor: PALETTE.yellow,
+      district: shared.cv,
+      shared,
     }),
     -5.15,
     1.85,
@@ -343,9 +515,10 @@ export function buildCityScene(): CitySceneHandle {
       stories: 5,
       storyHeight: 0.6,
       tiers: 2,
-      windowStyle: 'ribbons',
-      material: matBg,
-      inkMaterial: inkMat,
+      accentColor: PALETTE.cobalt,
+      antenna: true,
+      district: shared.bg,
+      shared,
     }),
     -1.6,
     -2.9,
@@ -360,9 +533,10 @@ export function buildCityScene(): CitySceneHandle {
       stories: 5,
       storyHeight: 0.58,
       tiers: 2,
-      windowStyle: 'grid',
-      material: matBg,
-      inkMaterial: inkMat,
+      accentColor: PALETTE.pink,
+      antenna: true,
+      district: shared.bg,
+      shared,
     }),
     3.1,
     -2.7,
@@ -370,31 +544,29 @@ export function buildCityScene(): CitySceneHandle {
     2023.5,
   );
 
-  // Right-wing finished tower (Blog / Dispatch Hero — EACH LEVEL = A BLOG POST!)
+  // Right-wing finished Blog / Dispatch Hero Tower (EACH LEVEL = A BLOG POST!)
   const blogHeroTower = createFinishedTower({
     width: 1.65,
     depth: 1.65,
     stories: 6,
     storyHeight: 0.58,
     tiers: 2,
-    windowStyle: 'ribbons',
-    material: matBlog,
-    inkMaterial: inkMat,
+    accentColor: PALETTE.pink,
+    antenna: true,
+    district: shared.blog,
+    shared,
   });
   registerModular(blogHeroTower, 4.2, -0.4, 2020.5, 2024.5);
 
-  // Map individual stories of the Blog Hero Tower to specific blog posts,
-  // with crisp printed window lettering + per-floor hover glow!
   const blogSlugAnchors = new Map<string, THREE.Vector3>();
   const floorSigns = new Map<string, FloorSignHandle>();
 
   const BLOG_WINDOW_LABELS: { label: string; accent: string }[] = [
     { label: '01 · QUANTUM', accent: '#FF4F9A' },
     { label: '02 · HALF-BUILT', accent: '#FFE347' },
-    { label: '03 · WEBGL CEL', accent: '#2146E8' },
+    { label: '03 · WEBGL PBR', accent: '#2CE6FF' },
   ];
 
-  // Assign stories 1..6 (blocks[1..6]) cleanly: 2 stories per post, with window signage on the primary story!
   blogHeroTower.blocks.forEach((blk, idx) => {
     const isMainStory = idx >= 1 && idx <= 6;
     const postIdx = Math.min(
@@ -409,7 +581,6 @@ export function buildCityScene(): CitySceneHandle {
       blogSlugAnchors.set(post.slug, anchor.clone());
     }
 
-    // Attach crisp architectural window lettering & per-floor hover glow onto main story blocks
     if (isMainStory) {
       const winMeta = BLOG_WINDOW_LABELS[postIdx % BLOG_WINDOW_LABELS.length];
       const showWindowText = idx === 1 || idx === 3 || idx === 5;
@@ -435,8 +606,7 @@ export function buildCityScene(): CitySceneHandle {
     });
   });
 
-  // Generous invisible 3D district hit-pads over the wider ground area beneath each block
-  // so clicking anywhere on the street block / plaza reliably opens the right-side group drawer!
+  // Invisible 3D district hit-pads over the wider ground area beneath each block
   const addDistrictHitPad = (
     x: number,
     z: number,
@@ -490,7 +660,7 @@ export function buildCityScene(): CitySceneHandle {
   tagObjectTree(signBlog, blogDistrictMeta);
   addDistrictHitPad(5.45, 3.6, 5.2, 2.8, blogDistrictMeta);
 
-  // Right-wing mid pavilion (also opens Blog post 2)
+  // Right-wing mid pavilion (Blog post 2)
   registerModular(
     createFinishedTower({
       width: 1.55,
@@ -498,9 +668,17 @@ export function buildCityScene(): CitySceneHandle {
       stories: 3,
       storyHeight: 0.6,
       tiers: 1,
-      windowStyle: 'grid',
-      material: matBlog,
-      inkMaterial: inkMat,
+      accentColor: PALETTE.pink,
+      billboard: {
+        title: 'BLOG\nSQ',
+        subtitle: 'DISPATCHES',
+        code: '03 · LOGS',
+        primary: '#FF4F9A',
+        secondary: '#2CE6FF',
+        side: 'right',
+      },
+      district: shared.blog,
+      shared,
     }),
     5.5,
     1.55,
@@ -516,7 +694,7 @@ export function buildCityScene(): CitySceneHandle {
     },
   );
 
-  // Far-right low studio block (opens Blog post 3)
+  // Far-right low studio block (Blog post 3)
   registerModular(
     createFinishedTower({
       width: 2.0,
@@ -524,9 +702,10 @@ export function buildCityScene(): CitySceneHandle {
       stories: 2,
       storyHeight: 0.56,
       tiers: 1,
-      windowStyle: 'grid',
-      material: matBlog,
-      inkMaterial: inkMat,
+      accentColor: PALETTE.cyan,
+      helipad: true,
+      district: shared.blog,
+      shared,
     }),
     6.9,
     -0.7,
@@ -542,7 +721,7 @@ export function buildCityScene(): CitySceneHandle {
     },
   );
 
-  // --- 3. CENTERPIECE AGE-22 UNDER-CONSTRUCTION TOWERS & TWIN CRANES ---
+  // --- 3. CENTERPIECE AGE-22 UNDER-CONSTRUCTION TOWERS & TWIN INDUSTRIAL CRANES ---
   const constructionTowers: ConstructionTowerHandle[] = [];
 
   const leftConstruct = createUnderConstructionTower({
@@ -552,8 +731,8 @@ export function buildCityScene(): CitySceneHandle {
     openFloors: 4,
     floorHeight: 0.58,
     withGlowingCube: false,
-    material: matSite,
-    inkMaterial: inkMat,
+    district: shared.site,
+    shared,
   });
   registerModular(leftConstruct, -1.25, 0.45, 2021, 2026, siteMeta);
   constructionTowers.push(leftConstruct);
@@ -565,34 +744,38 @@ export function buildCityScene(): CitySceneHandle {
     openFloors: 4,
     floorHeight: 0.58,
     withGlowingCube: true,
-    material: matSite,
-    inkMaterial: inkMat,
+    district: shared.site,
+    shared,
   });
   registerModular(rightConstruct, 1.55, 0.35, 2022, 2026, siteMeta);
   constructionTowers.push(rightConstruct);
 
-  // Twin Acid Lemon Yellow Lattice Cranes
+  // Twin PBR Industrial Acid Yellow Lattice Cranes
   const cranes: LatticeCraneHandle[] = [];
 
   const craneLeft = createLatticeCrane({
     mastHeight: 7.2,
     jibLength: 3.3,
     rotationY: -0.25,
+    shared,
   });
   craneLeft.group.position.set(-2.55, 0, -0.95);
   cityRoot.add(craneLeft.group);
   cranes.push(craneLeft);
+  allBeacons.push(craneLeft.beacon);
 
   const craneRight = createLatticeCrane({
     mastHeight: 7.0,
     jibLength: 3.3,
     rotationY: Math.PI + 0.3,
+    shared,
   });
   craneRight.group.position.set(2.85, 0, -1.05);
   cityRoot.add(craneRight.group);
   cranes.push(craneRight);
+  allBeacons.push(craneRight.beacon);
 
-  // --- 4. SHIMMERING PINK QUANTUM SUPERPOSITION FUTURE HOUSES ---
+  // --- 4. HOLOGRAPHIC PINK QUANTUM SUPERPOSITION FUTURE HOUSES ---
   const superpositionHouses: SuperpositionHouseHandle[] = [];
 
   const houseA = createSuperpositionHouse({
@@ -621,9 +804,30 @@ export function buildCityScene(): CitySceneHandle {
   cityRoot.add(houseB.group);
   superpositionHouses.push(houseB);
 
-  // --- 5. CURVED GLOWING VORONOI UNDERSIDE & BIOLOGICAL IDEA-CELL SWARM ---
-  const swarm = buildIdeaSwarm(slabW, slabD);
+  // --- 5. NANOTECH UNDERWORLD CHASSIS & INTERACTIVE IDEA PODS ---
+  const swarm = buildIdeaSwarm(slabW, slabD, shared);
   cityRoot.add(swarm.group);
+
+  // --- 6. SUBTLE ATMOSPHERIC RAIN / HAZE MOTES ---
+  const moteCount = 260;
+  const motePos = new Float32Array(moteCount * 3);
+  for (let i = 0; i < moteCount; i++) {
+    motePos[i * 3] = (Math.random() - 0.5) * 32;
+    motePos[i * 3 + 1] = -6 + Math.random() * 18;
+    motePos[i * 3 + 2] = (Math.random() - 0.5) * 24;
+  }
+  const moteGeom = new THREE.BufferGeometry();
+  moteGeom.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+  const moteMat = new THREE.PointsMaterial({
+    color: 0x9fb8ff,
+    size: 0.055,
+    transparent: true,
+    opacity: 0.28,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const atmosphericMotes = new THREE.Points(moteGeom, moteMat);
+  scene.add(atmosphericMotes);
 
   // World-space anchor points on hero towers for the live dotted yellow drawer leader line
   const TOWER_ANCHORS: Record<TowerFocusId, THREE.Vector3> = {
@@ -636,10 +840,6 @@ export function buildCityScene(): CitySceneHandle {
     return TOWER_ANCHORS[id].clone();
   }
 
-  /**
-   * Returns a tight architectural close-up camera pose zoomed directly into
-   * the specific building floor corresponding to a blog post slug.
-   */
   function getBlogFloorCameraPose(slug: string): CameraPose {
     const anchor = blogSlugAnchors.get(slug) ?? new THREE.Vector3(4.2, 2.4, -0.4);
     return {
@@ -648,14 +848,14 @@ export function buildCityScene(): CitySceneHandle {
     };
   }
 
-  // --- UPDATE LOOP ---
-  const districtMats: { id: TowerFocusId | 'bg'; mat: THREE.ShaderMaterial }[] = [
-    { id: 'cv-tower', mat: matCV },
-    { id: 'site-tower', mat: matSite },
-    { id: 'blog-tower', mat: matBlog },
-    { id: 'bg', mat: matBg },
+  const districtHandles: { id: TowerFocusId | 'bg'; handle: DistrictMaterialHandle }[] = [
+    { id: 'cv-tower', handle: shared.cv },
+    { id: 'site-tower', handle: shared.site },
+    { id: 'blog-tower', handle: shared.blog },
+    { id: 'bg', handle: shared.bg },
   ];
 
+  // --- UPDATE LOOP ---
   function update(
     elapsed: number,
     dt: number,
@@ -670,32 +870,29 @@ export function buildCityScene(): CitySceneHandle {
   ) {
     const smooth = 1 - Math.exp(-dt * 7);
 
-    // Smooth per-floor hover light-up on Blog Tower stories!
+    // Per-floor hover glow on Blog Tower stories
     for (const [key, sign] of floorSigns.entries()) {
       const target = key === hoveredFloorKey ? 1.0 : 0.0;
       sign.hoverVal += (target - sign.hoverVal) * Math.min(1, dt * 12);
-      sign.glowMat.opacity = sign.hoverVal * 0.36;
+      sign.glowMat.opacity = sign.hoverVal * 0.38;
       sign.frameMat.opacity = sign.hoverVal * 0.95;
     }
 
-    // Smooth per-district dimming & electric Cobalt highlight (Reference 01!)
-    for (const d of districtMats) {
+    // Per-district PBR dimming & electric Cobalt highlight
+    for (const d of districtHandles) {
       const isFocused = focusedTower !== null && d.id === focusedTower;
       const targetDim = drawerOpen ? (isFocused ? 0.0 : 0.88) : 0.0;
-      const targetHi = isFocused ? (drawerOpen ? 0.82 : 0.38) : 0.0;
-      d.mat.uniforms.uDimFactor.value +=
-        (targetDim - d.mat.uniforms.uDimFactor.value) * smooth;
-      d.mat.uniforms.uHighlight.value +=
-        (targetHi - d.mat.uniforms.uHighlight.value) * smooth;
+      const targetHi = isFocused ? (drawerOpen ? 0.82 : 0.42) : 0.0;
+      updateDistrictPBRState(d.handle, targetDim, targetHi, smooth);
     }
 
-    // Story-by-story modular assembly / disassembly driven by Time Scrubber!
+    // Modular story-by-story Time Scrubber assembly
     for (const b of modularBuildings) {
       const progress = (year - b.minYear) / Math.max(0.5, b.fullYear - b.minYear);
       updateModularAssembly(b.blocks, progress, dt);
     }
 
-    // Gentle crane jib sway + hoisted cube hover
+    // Crane jib gentle sway + hoisted payload hover
     cranes[0].jibPivot.rotation.y = -0.25 + Math.sin(elapsed * 0.35) * 0.16;
     cranes[1].jibPivot.rotation.y = Math.PI + 0.3 + Math.cos(elapsed * 0.3) * 0.14;
     cranes[0].hookGroup.rotation.z = Math.sin(elapsed * 1.1) * 0.04;
@@ -703,10 +900,39 @@ export function buildCityScene(): CitySceneHandle {
 
     if (rightConstruct.hoistedCube) {
       rightConstruct.hoistedCube.rotation.y = elapsed * 0.45;
-      rightConstruct.hoistedCube.position.y = 0.45 + Math.sin(elapsed * 1.8) * 0.08;
+      rightConstruct.hoistedCube.position.y = 0.52 + Math.sin(elapsed * 1.8) * 0.08;
     }
 
-    // Quantum Superposition Houses: shimmer, bob, and collapse smoothly
+    // Blinking Blade Runner aviation warning beacons on rooftops & crane peaks
+    for (let i = 0; i < allBeacons.length; i++) {
+      const blink = Math.sin(elapsed * 3.2 + i * 1.7) > 0.25 ? 1.0 : 0.15;
+      const mat = allBeacons[i].material as THREE.MeshBasicMaterial;
+      mat.color.setRGB(2.2 * blink, 0.35 * blink, 0.5 * blink);
+    }
+
+    // Distant flying spinners gliding smoothly around the skyline
+    for (const sp of spinners) {
+      sp.angle += sp.speed * dt;
+      const x = Math.cos(sp.angle) * sp.radius;
+      const z = Math.sin(sp.angle) * sp.radius;
+      sp.mesh.position.set(x, sp.y + Math.sin(elapsed * 0.8 + sp.radius) * 0.25, z);
+      sp.mesh.rotation.y = -sp.angle + (sp.speed > 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
+    }
+
+    // Gentle rain / haze drift
+    const mAttr = moteGeom.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < moteCount; i++) {
+      let y = mAttr.getY(i) - dt * 1.35;
+      if (y < -6.5) y = 12.0;
+      mAttr.setY(i, y);
+    }
+    mAttr.needsUpdate = true;
+
+    // Subtle living pulse on practical cyberpunk lights
+    pinkHoloLight.intensity = 11.5 + Math.sin(elapsed * 2.3) * 1.8;
+    underworldReactorLight.intensity = 15.5 + Math.sin(elapsed * 1.6) * 2.2;
+
+    // Holographic Quantum Superposition Houses
     const futureBoost = THREE.MathUtils.clamp((year - 2026) / 2, 0, 1);
     for (const h of superpositionHouses) {
       const targetCollapse = h.collapsed ? 1.0 : futureBoost * 0.85;
@@ -725,7 +951,7 @@ export function buildCityScene(): CitySceneHandle {
       }
     }
 
-    // Update living idea cell swarm & rising beams
+    // Nanotech underworld & Idea Pods
     swarm.update(
       elapsed,
       dt,

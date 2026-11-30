@@ -427,9 +427,20 @@ body {
   left: 32px;
   z-index: 20;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   user-select: none;
+}
+
+@media (max-width: 1220px) {
+  .swarm-filters {
+    bottom: 92px;
+    left: 50%;
+    transform: translateX(-50%);
+    justify-content: center;
+    max-width: calc(100vw - 64px);
+  }
 }
 
 .filter-pill {

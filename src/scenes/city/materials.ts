@@ -1,123 +1,224 @@
 import * as THREE from 'three';
+import {
+  type PBRTextureSet,
+  createFacadeTextureSet,
+  createIndustrialSteelTextureSet,
+  createWetDeckTextureSet,
+} from './pbrTextures';
 
 export const PALETTE = {
   ink: 0x191719,
+  void: 0x0a090f,
   paper: 0xfff8e9,
   cobalt: 0x2146e8,
-  cobaltDeep: 0x152c99,
+  cobaltDeep: 0x101d5c,
   yellow: 0xffe347,
   pink: 0xff4f9a,
-  inkDim: 0x242126,
+  cyan: 0x2ce6ff,
+  amber: 0xff7b29,
+  gunmetal: 0x252730,
+  concrete: 0x2d2c34,
+  inkDim: 0x1c1a22,
 } as const;
 
-export interface ArchitecturalMaterialOptions {
-  /** Override lit face color (defaults to Warm Paper #FFF8E9) */
-  litColor?: number;
-  /** Override shadow face color (defaults to Hyper Cobalt #2146E8) */
-  shadowColor?: number;
-  /** Override deep back-face color (defaults to deep cobalt) */
-  deepColor?: number;
-  /** Light direction in world space */
-  lightDir?: THREE.Vector3;
+export interface DistrictMaterialHandle {
+  facadeMat: THREE.MeshStandardMaterial;
+  trimMat: THREE.MeshStandardMaterial;
+  baseEmissiveIntensity: number;
+  baseColor: THREE.Color;
+  baseTrimColor: THREE.Color;
+  dimFactor: number;
+  highlightFactor: number;
+}
+
+export interface SharedPBRMaterials {
+  cv: DistrictMaterialHandle;
+  site: DistrictMaterialHandle;
+  blog: DistrictMaterialHandle;
+  bg: DistrictMaterialHandle;
+  wetDeck: THREE.MeshStandardMaterial;
+  darkSteel: THREE.MeshStandardMaterial;
+  yellowSteel: THREE.MeshStandardMaterial;
+  yellowSteelDark: THREE.MeshStandardMaterial;
+  chromeSteel: THREE.MeshStandardMaterial;
+  tintedGlass: THREE.MeshPhysicalMaterial;
+  concreteBase: THREE.MeshStandardMaterial;
+}
+
+function makeDistrictMaterial(
+  tex: PBRTextureSet,
+  tintHex: number,
+  trimHex: number,
+  metalness: number,
+  roughness: number,
+  emissiveIntensity: number,
+): DistrictMaterialHandle {
+  const baseColor = new THREE.Color(tintHex);
+  const baseTrimColor = new THREE.Color(trimHex);
+
+  const facadeMat = new THREE.MeshStandardMaterial({
+    color: baseColor.clone(),
+    map: tex.map,
+    roughnessMap: tex.roughnessMap,
+    metalnessMap: tex.metalnessMap,
+    bumpMap: tex.bumpMap,
+    bumpScale: 0.055,
+    emissive: new THREE.Color(0xffffff),
+    emissiveMap: tex.emissiveMap,
+    emissiveIntensity,
+    metalness,
+    roughness,
+    envMapIntensity: 1.45,
+  });
+
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: baseTrimColor.clone(),
+    roughness: 0.42,
+    metalness: 0.72,
+    envMapIntensity: 1.35,
+  });
+
+  return {
+    facadeMat,
+    trimMat,
+    baseEmissiveIntensity: emissiveIntensity,
+    baseColor,
+    baseTrimColor,
+    dimFactor: 0,
+    highlightFactor: 0,
+  };
 }
 
 /**
- * Custom 2-tone architectural cel shader that snaps surfaces cleanly into
- * Fred's locked palette (#FFF8E9 lit / #2146E8 shadow / deep cobalt back)
- * with zero muddy mid-tones, plus support for dimming/highlighting towers.
+ * Smoothly updates a PBR district material's dimming (when reading drawer opens)
+ * and electric cobalt/amber highlight (when hovered or focused).
  */
-export function createArchitecturalMaterial(
-  options: ArchitecturalMaterialOptions = {},
-): THREE.ShaderMaterial {
-  const lit = new THREE.Color(options.litColor ?? PALETTE.paper);
-  const shadow = new THREE.Color(options.shadowColor ?? PALETTE.cobalt);
-  const deep = new THREE.Color(options.deepColor ?? PALETTE.cobaltDeep);
-  // Key light from front-left-above so front (+Z) & roof (+Y) are Warm Cream (#FFF8E9)
-  // and turned-away side faces (+X) & rear (-Z) fall into Hyper Cobalt (#2146E8) shadow.
-  const lightDir = (options.lightDir ?? new THREE.Vector3(-0.46, 0.56, 0.69)).clone().normalize();
+export function updateDistrictPBRState(
+  handle: DistrictMaterialHandle,
+  targetDim: number,
+  targetHighlight: number,
+  smooth: number,
+): void {
+  handle.dimFactor += (targetDim - handle.dimFactor) * smooth;
+  handle.highlightFactor += (targetHighlight - handle.highlightFactor) * smooth;
 
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      uLitColor: { value: lit },
-      uShadowColor: { value: shadow },
-      uDeepColor: { value: deep },
-      uLightDir: { value: lightDir },
-      uDimFactor: { value: 0.0 },
-      uHighlight: { value: 0.0 },
-      uHighlightColor: { value: new THREE.Color(PALETTE.cobalt) },
-    },
-    vertexShader: /* glsl */ `
-      varying vec3 vWorldNormal;
-      varying vec3 vWorldPos;
+  const dimScale = THREE.MathUtils.lerp(1.0, 0.28, handle.dimFactor);
+  const hiColor = new THREE.Color(PALETTE.cobalt);
 
-      void main() {
-        vec4 worldPos = modelMatrix * vec4(position, 1.0);
-        vWorldPos = worldPos.xyz;
-        vWorldNormal = normalize(mat3(modelMatrix) * normal);
-        gl_Position = projectionMatrix * viewMatrix * worldPos;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform vec3 uLitColor;
-      uniform vec3 uShadowColor;
-      uniform vec3 uDeepColor;
-      uniform vec3 uLightDir;
-      uniform float uDimFactor;
-      uniform float uHighlight;
-      uniform vec3 uHighlightColor;
+  handle.facadeMat.color
+    .copy(handle.baseColor)
+    .multiplyScalar(dimScale)
+    .lerp(hiColor, handle.highlightFactor * 0.25);
 
-      varying vec3 vWorldNormal;
-      varying vec3 vWorldPos;
+  handle.trimMat.color
+    .copy(handle.baseTrimColor)
+    .multiplyScalar(dimScale)
+    .lerp(hiColor, handle.highlightFactor * 0.35);
 
-      void main() {
-        vec3 n = normalize(vWorldNormal);
-        float ndl = dot(n, normalize(uLightDir));
-
-        // Crisp architectural stepped shading:
-        // Front/top lit faces -> Warm Paper (#FFF8E9)
-        // Side shadow faces -> Hyper Cobalt (#2146E8)
-        // Rear/under faces -> Deep Cobalt (#152C99)
-        vec3 baseColor;
-        if (ndl > 0.42) {
-          baseColor = uLitColor;
-        } else if (ndl > -0.42) {
-          baseColor = uShadowColor;
-        } else {
-          baseColor = uDeepColor;
-        }
-
-        // Subtle height gradient on cobalt shadow faces for architectural depth
-        if (ndl <= 0.42) {
-          float hGrad = clamp((vWorldPos.y + 0.5) * 0.035, 0.0, 0.14);
-          baseColor = mix(baseColor, uShadowColor * 1.12, hGrad);
-        }
-
-        // Support dimmed background state (when a Warm Paper drawer opens)
-        vec3 dimmed = mix(vec3(0.14, 0.13, 0.16), vec3(0.24, 0.25, 0.32), step(0.34, ndl));
-        vec3 col = mix(baseColor, dimmed, uDimFactor);
-
-        // Optional electric cobalt highlight when tower is focused
-        col = mix(col, uHighlightColor * 1.25, uHighlight * 0.55);
-
-        // Keep architectural faces safely below selective bloom threshold (0.88)
-        gl_FragColor = vec4(col * 0.84, 1.0);
-      }
-    `,
-    polygonOffset: true,
-    polygonOffsetFactor: 1,
-    polygonOffsetUnits: 1,
-  });
+  handle.facadeMat.emissiveIntensity =
+    handle.baseEmissiveIntensity *
+    THREE.MathUtils.lerp(1.0, 0.16, handle.dimFactor) *
+    (1.0 + handle.highlightFactor * 0.65);
 }
 
 /**
- * Crisp #191719 ink line material for architectural EdgesGeometry overlays.
+ * Creates the full shared library of physically-based cyberpunk materials.
  */
-export function createInkEdgeMaterial(opacity = 1.0): THREE.LineBasicMaterial {
-  return new THREE.LineBasicMaterial({
-    color: PALETTE.ink,
-    transparent: opacity < 1,
-    opacity,
+export function createSharedPBRMaterials(): SharedPBRMaterials {
+  const brutalistTex = createFacadeTextureSet('brutalist', 101);
+  const curtainTex = createFacadeTextureSet('curtainwall', 202);
+  const industrialTex = createFacadeTextureSet('industrial', 303);
+  const bgTex = createFacadeTextureSet('brutalist', 404);
+  const wetDeckTex = createWetDeckTextureSet();
+  const yellowSteelTex = createIndustrialSteelTextureSet('#FFE347', 55);
+  const darkSteelTex = createIndustrialSteelTextureSet('#252732', 88);
+
+  const cv = makeDistrictMaterial(brutalistTex, 0xd8dff5, 0x202845, 0.52, 0.72, 1.35);
+  const site = makeDistrictMaterial(industrialTex, 0xe8e2d5, 0x2c2b33, 0.6, 0.65, 1.25);
+  const blog = makeDistrictMaterial(curtainTex, 0xcbd8ff, 0x1b2442, 0.78, 0.45, 1.45);
+  const bg = makeDistrictMaterial(bgTex, 0x8f97b5, 0x1a1c26, 0.48, 0.78, 0.9);
+
+  const wetDeck = new THREE.MeshStandardMaterial({
+    color: 0xcfd4e3,
+    map: wetDeckTex.map,
+    roughnessMap: wetDeckTex.roughnessMap,
+    bumpMap: wetDeckTex.bumpMap,
+    bumpScale: 0.035,
+    metalness: 0.32,
+    roughness: 0.95, // Modulated by roughnessMap (puddles drop down to ~0.04!)
+    envMapIntensity: 2.1,
   });
+
+  const darkSteel = new THREE.MeshStandardMaterial({
+    color: 0x353846,
+    map: darkSteelTex.map,
+    roughnessMap: darkSteelTex.roughnessMap,
+    bumpMap: darkSteelTex.bumpMap,
+    bumpScale: 0.03,
+    metalness: 0.82,
+    roughness: 0.55,
+    envMapIntensity: 1.5,
+  });
+
+  const yellowSteel = new THREE.MeshStandardMaterial({
+    color: 0xffe347,
+    map: yellowSteelTex.map,
+    roughnessMap: yellowSteelTex.roughnessMap,
+    bumpMap: yellowSteelTex.bumpMap,
+    bumpScale: 0.025,
+    metalness: 0.68,
+    roughness: 0.42,
+    emissive: new THREE.Color(PALETTE.yellow),
+    emissiveIntensity: 0.08,
+    envMapIntensity: 1.5,
+  });
+
+  const yellowSteelDark = new THREE.MeshStandardMaterial({
+    color: 0xd4b226,
+    map: yellowSteelTex.map,
+    roughnessMap: yellowSteelTex.roughnessMap,
+    metalness: 0.76,
+    roughness: 0.48,
+    envMapIntensity: 1.3,
+  });
+
+  const chromeSteel = new THREE.MeshStandardMaterial({
+    color: 0xc8d0e0,
+    metalness: 0.92,
+    roughness: 0.22,
+    envMapIntensity: 1.8,
+  });
+
+  const tintedGlass = new THREE.MeshPhysicalMaterial({
+    color: 0x111a36,
+    metalness: 0.15,
+    roughness: 0.08,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.06,
+    reflectivity: 1.0,
+    envMapIntensity: 2.2,
+  });
+
+  const concreteBase = new THREE.MeshStandardMaterial({
+    color: 0x26252e,
+    roughness: 0.86,
+    metalness: 0.14,
+    envMapIntensity: 0.8,
+  });
+
+  return {
+    cv,
+    site,
+    blog,
+    bg,
+    wetDeck,
+    darkSteel,
+    yellowSteel,
+    yellowSteelDark,
+    chromeSteel,
+    tintedGlass,
+    concreteBase,
+  };
 }
 
 /**
@@ -132,7 +233,7 @@ export function createGlowMaterial(color: number, intensity = 1.45): THREE.MeshB
 }
 
 /**
- * Emissive HDR line material for glowing pink wireframes & yellow crane glow.
+ * Emissive HDR line material for glowing neon wireframes & holo accents.
  */
 export function createGlowLineMaterial(
   color: number,
@@ -149,9 +250,58 @@ export function createGlowLineMaterial(
 }
 
 /**
- * Custom GLSL Quantum Superposition shader for the floating pink future houses.
- * Produces Fresnel edge luminance, fine probability scanlines, subtle vertical
- * wave shimmer, and smooth transition via uCollapse (0 = superposition, 1 = solid).
+ * Subtle volumetric light cone shader for crane floodlights, street lamps & holo projectors.
+ */
+export function createVolumetricBeamMaterial(
+  colorHex: number,
+  opacity = 0.16,
+): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uColor: { value: new THREE.Color(colorHex) },
+      uOpacity: { value: opacity },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
+
+      void main() {
+        vUv = uv;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vNormalView = normalize(normalMatrix * normal);
+        vViewDir = normalize(-mvPos.xyz);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
+
+      void main() {
+        // Soft edge falloff so cone edges never look hard/cartoonish
+        float edge = pow(abs(dot(normalize(vNormalView), normalize(vViewDir))), 1.4);
+        // Fade gracefully from emitter top (vUv.y = 1) down to base (vUv.y = 0)
+        float verticalFade = smoothstep(0.0, 0.85, vUv.y) * smoothstep(1.0, 0.88, vUv.y);
+        float alpha = edge * verticalFade * uOpacity;
+        gl_FragColor = vec4(uColor * 1.15, alpha);
+      }
+    `,
+  });
+}
+
+/**
+ * Custom GLSL Blade Runner 2049 Holographic Quantum Superposition shader.
+ * Produces volumetric pink/cyan/yellow Fresnel rims, fine holographic scanlines,
+ * subtle phase-glitch interference, and smooth wavefunction collapse to solid glass-neon.
  */
 export function createSuperpositionShaderMaterial(
   phaseOffset = 0.0,
@@ -167,6 +317,7 @@ export function createSuperpositionShaderMaterial(
       uPhase: { value: phaseOffset },
       uCollapse: { value: 0 },
       uPink: { value: new THREE.Color(PALETTE.pink) },
+      uCyan: { value: new THREE.Color(PALETTE.cyan) },
       uYellow: { value: new THREE.Color(PALETTE.yellow) },
     },
     vertexShader: /* glsl */ `
@@ -180,9 +331,10 @@ export function createSuperpositionShaderMaterial(
 
       void main() {
         vLocalPos = position;
-        // Subtle quantum probability jitter that vanishes when collapsed
-        float wave = sin(position.y * 4.5 + uTime * 2.6 + uPhase) * 0.045 * (1.0 - uCollapse);
-        vec3 displaced = position + vec3(wave, 0.0, wave * 0.6);
+        // Subtle holographic interference jitter that locks rigid on collapse
+        float glitch = sin(position.y * 9.0 + uTime * 3.8 + uPhase) * 0.025 * (1.0 - uCollapse);
+        float micro = step(0.96, sin(uTime * 11.0 + position.y * 14.0 + uPhase)) * 0.03 * (1.0 - uCollapse);
+        vec3 displaced = position + vec3(glitch + micro, 0.0, glitch * 0.5);
 
         vec4 mvPosition = modelViewMatrix * vec4(displaced, 1.0);
         vNormalView = normalize(normalMatrix * normal);
@@ -195,6 +347,7 @@ export function createSuperpositionShaderMaterial(
       uniform float uPhase;
       uniform float uCollapse;
       uniform vec3 uPink;
+      uniform vec3 uCyan;
       uniform vec3 uYellow;
 
       varying vec3 vNormalView;
@@ -202,16 +355,75 @@ export function createSuperpositionShaderMaterial(
       varying vec3 vLocalPos;
 
       void main() {
-        float fresnel = pow(1.0 - abs(dot(normalize(vNormalView), normalize(vViewDir))), 1.85);
-        float scan = 0.72 + 0.28 * sin(vLocalPos.y * 56.0 - uTime * 3.0 + uPhase);
-        float pulse = 0.9 + 0.1 * sin(uTime * 2.0 + uPhase);
+        float ndv = abs(dot(normalize(vNormalView), normalize(vViewDir)));
+        float fresnel = pow(1.0 - ndv, 2.0);
 
-        vec3 tint = mix(uPink, uYellow, clamp(fresnel * 0.18 + uCollapse * 0.15, 0.0, 0.3));
-        float alpha = mix((0.12 + fresnel * 0.48) * scan * pulse, 0.68, uCollapse);
+        // Dual-frequency holographic scanlines + rising energy sweep
+        float fineScan = 0.78 + 0.22 * sin(vLocalPos.y * 95.0 - uTime * 5.2 + uPhase);
+        float sweepBand = smoothstep(0.92, 1.0, sin(vLocalPos.y * 3.5 - uTime * 1.8 + uPhase));
+        float pulse = 0.92 + 0.08 * sin(uTime * 2.4 + uPhase);
 
-        // Controlled HDR boost strictly on Fresnel rim for crisp pink neon bloom
-        vec3 hdrColor = tint * (1.02 + fresnel * 0.55);
+        vec3 holoCol = mix(uPink, uCyan, fresnel * 0.22 + sweepBand * 0.35);
+        holoCol = mix(holoCol, uYellow, uCollapse * 0.25 + sweepBand * 0.15);
+
+        float baseAlpha = (0.1 + fresnel * 0.56 + sweepBand * 0.28) * fineScan * pulse;
+        float alpha = mix(baseAlpha, 0.74, uCollapse);
+
+        vec3 hdrColor = holoCol * (1.05 + fresnel * 0.85 + sweepBand * 0.5);
         gl_FragColor = vec4(hdrColor, alpha);
+      }
+    `,
+  });
+}
+
+/**
+ * Blade Runner 2049 Atmospheric Sky Dome shader:
+ * Deep obsidian zenith -> cool cobalt mid-sky -> moody crimson/amber/magenta smog horizon.
+ */
+export function createCyberpunkSkyMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: {
+      uZenith: { value: new THREE.Color(0x07070e) },
+      uMidSky: { value: new THREE.Color(0x111836) },
+      uHorizonGlow: { value: new THREE.Color(0x4a1c36) },
+      uSmogAmber: { value: new THREE.Color(0x7c342b) },
+      uUnderVoid: { value: new THREE.Color(0x070812) },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vWorldDir;
+      void main() {
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        vWorldDir = normalize(worldPos.xyz);
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uZenith;
+      uniform vec3 uMidSky;
+      uniform vec3 uHorizonGlow;
+      uniform vec3 uSmogAmber;
+      uniform vec3 uUnderVoid;
+
+      varying vec3 vWorldDir;
+
+      void main() {
+        float y = vWorldDir.y;
+
+        // Upper hemisphere: obsidian zenith -> cobalt haze -> Blade Runner magenta/amber smog band
+        float horizonMask = exp(-abs(y - 0.04) * 5.8);
+        float amberSide = smoothstep(-0.6, 0.8, -vWorldDir.z) * smoothstep(-0.3, 0.7, vWorldDir.x * 0.4 + 0.5);
+        vec3 horizonColor = mix(uHorizonGlow, uSmogAmber, amberSide * 0.48);
+
+        vec3 sky = mix(uMidSky, uZenith, smoothstep(0.05, 0.58, y));
+        sky = mix(sky, horizonColor, horizonMask * 0.78);
+
+        // Lower hemisphere: deep atmospheric underworld void with faint cobalt depth
+        vec3 under = mix(horizonColor * 0.45, uUnderVoid, smoothstep(0.02, -0.35, y));
+        vec3 finalCol = mix(under, sky, smoothstep(-0.08, 0.08, y));
+
+        gl_FragColor = vec4(finalCol, 1.0);
       }
     `,
   });

@@ -1,11 +1,17 @@
 import * as THREE from 'three';
 import {
+  type DistrictMaterialHandle,
   PALETTE,
+  type SharedPBRMaterials,
   createGlowLineMaterial,
   createGlowMaterial,
-  createInkEdgeMaterial,
   createSuperpositionShaderMaterial,
+  createVolumetricBeamMaterial,
 } from './materials';
+import {
+  createCyberBillboardTexture,
+  createHazardStripeTexture,
+} from './pbrTextures';
 
 export interface StoryBlock {
   group: THREE.Group;
@@ -18,12 +24,13 @@ export interface StoryBlock {
 export interface ModularTowerHandle {
   group: THREE.Group;
   blocks: StoryBlock[];
+  beacons: THREE.Mesh[];
 }
 
 /**
- * Adds a box mesh with crisp #191719 architectural ink outlines.
+ * Helper: adds a shadow-casting PBR box mesh.
  */
-function addInkedBox(
+function addSolidBox(
   parent: THREE.Object3D,
   w: number,
   h: number,
@@ -32,24 +39,20 @@ function addInkedBox(
   y: number,
   z: number,
   material: THREE.Material,
-  edgeMaterial: THREE.LineBasicMaterial,
-  edgeThreshold = 15,
+  castShadow = true,
+  receiveShadow = true,
 ): THREE.Mesh {
-  const geom = new THREE.BoxGeometry(w, h, d);
-  const mesh = new THREE.Mesh(geom, material);
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
   mesh.position.set(x, y, z);
-  const edges = new THREE.EdgesGeometry(geom, edgeThreshold);
-  const line = new THREE.LineSegments(edges, edgeMaterial);
-  mesh.add(line);
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = receiveShadow;
   parent.add(mesh);
   return mesh;
 }
 
 /**
  * Animates a tower's discrete story blocks based on normalized progress (0..1).
- * Each block is strictly locked to an integer build threshold so wherever the
- * user leaves the Time Scrubber, every visible story settles 100% flush in place
- * with zero blocks left floating in mid-air.
+ * Each block snaps flush into place with zero floating leftovers.
  */
 export function updateModularAssembly(
   blocks: StoryBlock[],
@@ -68,16 +71,14 @@ export function updateModularAssembly(
 
     if (shouldBeBuilt) {
       if (!b.wasBuilt) {
-        // Just appeared: start slightly above and smoothly drop flush into place
         b.currentY = b.targetY + 0.95;
-        b.currentScale = 0.72;
+        b.currentScale = 0.78;
         b.wasBuilt = true;
       }
       b.group.visible = true;
       b.currentY += (b.targetY - b.currentY) * smooth;
       b.currentScale += (1.0 - b.currentScale) * smooth;
 
-      // Snap cleanly once settled so nothing ever drifts
       if (Math.abs(b.targetY - b.currentY) < 0.004) b.currentY = b.targetY;
       if (Math.abs(1.0 - b.currentScale) < 0.004) b.currentScale = 1.0;
 
@@ -87,7 +88,7 @@ export function updateModularAssembly(
       b.wasBuilt = false;
       b.group.visible = false;
       b.currentY = b.targetY + 0.95;
-      b.currentScale = 0.72;
+      b.currentScale = 0.78;
     }
   }
 }
@@ -98,33 +99,53 @@ export interface FinishedTowerOptions {
   stories: number;
   storyHeight?: number;
   tiers?: number;
-  windowStyle?: 'ribbons' | 'grid';
+  accentColor?: number;
   antenna?: boolean;
-  material: THREE.Material;
-  inkMaterial: THREE.LineBasicMaterial;
+  helipad?: boolean;
+  billboard?: {
+    title: string;
+    subtitle: string;
+    code: string;
+    primary: string;
+    secondary: string;
+    side: 'front' | 'left' | 'right';
+  };
+  district: DistrictMaterialHandle;
+  shared: SharedPBRMaterials;
 }
 
 /**
- * Builds a multi-tier architectural tower out of discrete stacked story modules
- * so scrubbing time assembles/disassembles the tower floor by floor.
+ * Builds a high-fidelity Blade Runner / Cyberpunk megastructure tower out of
+ * discrete modular story blocks:
+ * - Brutalist lobby plinth with warm-lit recessed glazing & corner buttresses
+ * - PBR textured stories with external steel exoskeleton pilasters, floor ledges,
+ *   vertical mechanical conduits, AC/vent pods, and neon accent strips
+ * - Stepped upper setback tiers, rooftop HVAC machinery, comms dishes, helipads,
+ *   antenna masts with blinking aviation beacons, and vertical neon billboards!
  */
 export function createFinishedTower(opts: FinishedTowerOptions): ModularTowerHandle {
   const group = new THREE.Group();
   const blocks: StoryBlock[] = [];
+  const beacons: THREE.Mesh[] = [];
+
   const {
     width,
     depth,
     stories,
     storyHeight = 0.62,
     tiers = 2,
-    windowStyle = 'ribbons',
+    accentColor = PALETTE.cobalt,
     antenna = false,
-    material,
-    inkMaterial,
+    helipad = false,
+    billboard,
+    district,
+    shared,
   } = opts;
 
-  const darkWindowMat = new THREE.MeshBasicMaterial({ color: PALETTE.ink });
-  const cobaltWindowMat = new THREE.MeshBasicMaterial({ color: PALETTE.cobaltDeep });
+  const { facadeMat, trimMat } = district;
+  const accentGlowMat = createGlowMaterial(accentColor, 1.55);
+  const warmLobbyGlow = createGlowMaterial(PALETTE.paper, 1.35);
+  const beaconMat = createGlowMaterial(0xff2e4c, 2.2);
 
   let cursorY = 0;
 
@@ -140,161 +161,359 @@ export function createFinishedTower(opts: FinishedTowerOptions): ModularTowerHan
     });
   };
 
-  // Block 0: Ground Plinth
-  const plinthH = 0.38;
+  // --- BLOCK 0: BRUTALIST RECESSED LOBBY PLINTH ---
+  const plinthH = 0.44;
   const plinthGroup = new THREE.Group();
-  addInkedBox(
+
+  // Recessed warm-lit lobby glass core
+  addSolidBox(
     plinthGroup,
-    width * 1.07,
-    plinthH,
-    depth * 1.07,
+    width * 0.94,
+    plinthH * 0.82,
+    depth * 0.94,
     0,
-    plinthH * 0.5,
+    plinthH * 0.41,
     0,
-    material,
-    inkMaterial,
+    shared.tintedGlass,
   );
+  // Warm interior lobby light strip
+  addSolidBox(
+    plinthGroup,
+    width * 0.86,
+    plinthH * 0.34,
+    depth * 0.86,
+    0,
+    plinthH * 0.34,
+    0,
+    warmLobbyGlow,
+    false,
+    false,
+  );
+  // Heavy concrete overhanging canopy slab
+  addSolidBox(
+    plinthGroup,
+    width * 1.1,
+    0.1,
+    depth * 1.1,
+    0,
+    plinthH - 0.05,
+    0,
+    trimMat,
+  );
+  // 4 Brutalist angled corner buttress columns
+  const bx = width * 0.52;
+  const bz = depth * 0.52;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      addSolidBox(
+        plinthGroup,
+        0.18,
+        plinthH,
+        0.18,
+        sx * bx,
+        plinthH * 0.5,
+        sz * bz,
+        shared.darkSteel,
+      );
+    }
+  }
+  // Subtle neon accent trim under canopy
+  addSolidBox(
+    plinthGroup,
+    width * 1.06,
+    0.022,
+    0.03,
+    0,
+    plinthH - 0.11,
+    depth * 0.54,
+    accentGlowMat,
+    false,
+    false,
+  );
+
   pushBlock(plinthGroup, cursorY);
   cursorY += plinthH;
 
-  // Stacked modular main stories
+  // --- STACKED MODULAR MAIN STORIES ---
   for (let s = 0; s < stories; s++) {
     const floorGroup = new THREE.Group();
-    addInkedBox(
+
+    // Main PBR architectural volume (side walls use facadeMat, roof uses dark concrete!)
+    const storyBox = new THREE.Mesh(
+      new THREE.BoxGeometry(width, storyHeight, depth),
+      [
+        facadeMat,
+        facadeMat,
+        shared.concreteBase, // Roof face is concrete, not glowing windows!
+        shared.concreteBase,
+        facadeMat,
+        facadeMat,
+      ],
+    );
+    storyBox.position.set(0, storyHeight * 0.5, 0);
+    storyBox.castShadow = true;
+    storyBox.receiveShadow = true;
+    floorGroup.add(storyBox);
+
+    // Protruding horizontal floor slab ledge / cornice
+    addSolidBox(
       floorGroup,
-      width,
-      storyHeight,
-      depth,
+      width + 0.07,
+      0.065,
+      depth + 0.07,
       0,
-      storyHeight * 0.5,
+      storyHeight - 0.032,
       0,
-      material,
-      inkMaterial,
+      trimMat,
     );
 
-    const wy = storyHeight * 0.52;
-    if (windowStyle === 'ribbons') {
-      // Crisp horizontal ribbon windows on all 4 facades so spinning 360° looks detailed
-      const fWin = new THREE.Mesh(
-        new THREE.BoxGeometry(width * 0.78, 0.16, 0.04),
-        darkWindowMat,
-      );
-      fWin.position.set(0, wy, depth * 0.5 + 0.01);
-      floorGroup.add(fWin);
-
-      const bWin = fWin.clone();
-      bWin.position.z = -depth * 0.5 - 0.01;
-      floorGroup.add(bWin);
-
-      const rWin = new THREE.Mesh(
-        new THREE.BoxGeometry(0.04, 0.16, depth * 0.78),
-        cobaltWindowMat,
-      );
-      rWin.position.set(width * 0.5 + 0.01, wy, 0);
-      floorGroup.add(rWin);
-
-      const lWin = rWin.clone();
-      lWin.position.x = -width * 0.5 - 0.01;
-      floorGroup.add(lWin);
-    } else {
-      const cols = Math.max(2, Math.floor(width / 0.52));
-      const colSpan = width * 0.72;
-      for (let c = 0; c < cols; c++) {
-        const u = cols === 1 ? 0 : (c / (cols - 1) - 0.5) * colSpan;
-        const paneF = new THREE.Mesh(
-          new THREE.BoxGeometry(0.2, 0.24, 0.04),
-          darkWindowMat,
+    // 4 External structural exoskeleton corner pilasters (brutalist cyberpunk depth!)
+    const px = width * 0.5 + 0.015;
+    const pz = depth * 0.5 + 0.015;
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        addSolidBox(
+          floorGroup,
+          0.11,
+          storyHeight,
+          0.11,
+          sx * px,
+          storyHeight * 0.5,
+          sz * pz,
+          shared.darkSteel,
         );
-        paneF.position.set(u, wy, depth * 0.5 + 0.01);
-        floorGroup.add(paneF);
-
-        const paneB = paneF.clone();
-        paneB.position.z = -depth * 0.5 - 0.01;
-        floorGroup.add(paneB);
       }
-      const rCols = Math.max(2, Math.floor(depth / 0.52));
-      const rSpan = depth * 0.72;
-      for (let c = 0; c < rCols; c++) {
-        const u = rCols === 1 ? 0 : (c / (rCols - 1) - 0.5) * rSpan;
-        const paneR = new THREE.Mesh(
-          new THREE.BoxGeometry(0.04, 0.24, 0.2),
-          darkWindowMat,
-        );
-        paneR.position.set(width * 0.5 + 0.01, wy, u);
-        floorGroup.add(paneR);
+    }
 
-        const paneL = paneR.clone();
-        paneL.position.x = -width * 0.5 - 0.01;
-        floorGroup.add(paneL);
-      }
+    // External mechanical conduit pipe running up the right-rear corner
+    const pipe = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.032, 0.032, storyHeight, 8),
+      shared.chromeSteel,
+    );
+    pipe.position.set(width * 0.5 + 0.05, storyHeight * 0.5, -depth * 0.25);
+    floorGroup.add(pipe);
+
+    // Occasional protruding external HVAC/AC cooling pod on side facades
+    if (s % 2 === 1) {
+      addSolidBox(
+        floorGroup,
+        0.16,
+        0.18,
+        0.26,
+        -width * 0.5 - 0.07,
+        storyHeight * 0.45,
+        depth * 0.18,
+        shared.darkSteel,
+      );
+    }
+
+    // Occasional thin vertical neon edge strip on upper stories
+    if (s >= stories - 2) {
+      addSolidBox(
+        floorGroup,
+        0.025,
+        storyHeight * 0.88,
+        0.025,
+        width * 0.5 + 0.068,
+        storyHeight * 0.5,
+        depth * 0.5 + 0.068,
+        accentGlowMat,
+        false,
+        false,
+      );
     }
 
     pushBlock(floorGroup, cursorY);
     cursorY += storyHeight;
   }
 
-  // Upper stepped setback tier(s) as discrete modular blocks
-  if (tiers >= 2) {
-    const upperH = storyHeight * 1.35;
-    const upperGroup = new THREE.Group();
-    addInkedBox(
-      upperGroup,
-      width * 0.72,
-      upperH,
-      depth * 0.72,
-      -width * 0.06,
-      upperH * 0.5,
-      -depth * 0.05,
-      material,
-      inkMaterial,
+  // Mount vertical Blade Runner holographic billboard on mid-upper story if specified
+  if (billboard && blocks.length > 2) {
+    const anchorBlock = blocks[Math.min(blocks.length - 1, Math.max(2, Math.floor(stories * 0.55)))];
+    const tex = createCyberBillboardTexture({
+      title: billboard.title,
+      subtitle: billboard.subtitle,
+      code: billboard.code,
+      primary: billboard.primary,
+      secondary: billboard.secondary,
+      vertical: true,
+    });
+    const bw = 0.72;
+    const bh = Math.min(2.2, stories * storyHeight * 0.62);
+    const screenMat = new THREE.MeshBasicMaterial({
+      map: tex,
+      toneMapped: false,
+    });
+
+    const boardGroup = new THREE.Group();
+    // Metallic backing housing
+    addSolidBox(boardGroup, bw + 0.08, bh + 0.08, 0.08, 0, 0, -0.05, shared.darkSteel);
+    // Glowing LED screen face
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), screenMat);
+    screen.position.z = 0.005;
+    boardGroup.add(screen);
+
+    // Steel mounting brackets connecting billboard to tower facade
+    for (const by of [-bh * 0.34, bh * 0.34]) {
+      addSolidBox(boardGroup, 0.06, 0.06, 0.24, -bw * 0.32, by, -0.16, shared.darkSteel);
+      addSolidBox(boardGroup, 0.06, 0.06, 0.24, bw * 0.32, by, -0.16, shared.darkSteel);
+    }
+
+    if (billboard.side === 'front') {
+      boardGroup.position.set(width * 0.16, 0.3, depth * 0.5 + 0.22);
+    } else if (billboard.side === 'right') {
+      boardGroup.rotation.y = Math.PI * 0.5;
+      boardGroup.position.set(width * 0.5 + 0.22, 0.3, 0);
+    } else {
+      boardGroup.rotation.y = -Math.PI * 0.5;
+      boardGroup.position.set(-width * 0.5 - 0.22, 0.3, 0);
+    }
+
+    anchorBlock.group.add(boardGroup);
+  }
+
+  // If single-tier without helipad, add realistic rooftop parapet + HVAC machinery on the top story!
+  if (tiers === 1 && !helipad && blocks.length > 1) {
+    const topGrp = blocks[blocks.length - 1].group;
+    const ry = storyHeight;
+    // Recessed rooftop parapet rim
+    addSolidBox(topGrp, width, 0.09, 0.07, 0, ry + 0.045, depth * 0.5 - 0.035, shared.darkSteel);
+    addSolidBox(topGrp, width, 0.09, 0.07, 0, ry + 0.045, -depth * 0.5 + 0.035, shared.darkSteel);
+    addSolidBox(topGrp, 0.07, 0.09, depth, width * 0.5 - 0.035, ry + 0.045, 0, shared.darkSteel);
+    addSolidBox(topGrp, 0.07, 0.09, depth, -width * 0.5 + 0.035, ry + 0.045, 0, shared.darkSteel);
+    // Rooftop HVAC chiller & cylindrical exhaust fan
+    addSolidBox(topGrp, width * 0.34, 0.18, depth * 0.28, -width * 0.18, ry + 0.09, -depth * 0.14, shared.darkSteel);
+    const fan = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.16, 0.14, 12),
+      shared.chromeSteel,
     );
+    fan.position.set(width * 0.22, ry + 0.07, depth * 0.15);
+    topGrp.add(fan);
+  }
+
+  // --- UPPER STEPPED SETBACK TIERS ---
+  if (tiers >= 2) {
+    const upperH = storyHeight * 1.45;
+    const upperGroup = new THREE.Group();
+    const uw = width * 0.74;
+    const ud = depth * 0.74;
+    const ox = -width * 0.06;
+    const oz = -depth * 0.05;
+
+    addSolidBox(upperGroup, uw, upperH, ud, ox, upperH * 0.5, oz, facadeMat);
+    // Parapet cornice cap
+    addSolidBox(upperGroup, uw + 0.08, 0.08, ud + 0.08, ox, upperH - 0.02, oz, trimMat);
+    // Rooftop HVAC chiller boxes on setback terrace
+    addSolidBox(upperGroup, 0.32, 0.22, 0.26, width * 0.26, 0.11, depth * 0.22, shared.darkSteel);
+    addSolidBox(upperGroup, 0.22, 0.16, 0.22, width * 0.28, 0.08, -depth * 0.22, shared.darkSteel);
+
+    // Subtle neon crown band
+    addSolidBox(
+      upperGroup,
+      uw + 0.1,
+      0.028,
+      ud + 0.1,
+      ox,
+      upperH - 0.1,
+      oz,
+      accentGlowMat,
+      false,
+      false,
+    );
+
     pushBlock(upperGroup, cursorY);
     cursorY += upperH;
   }
 
   if (tiers >= 3) {
-    const crownH = storyHeight * 0.95;
+    const crownH = storyHeight * 1.05;
     const crownGroup = new THREE.Group();
-    addInkedBox(
-      crownGroup,
-      width * 0.44,
-      crownH,
-      depth * 0.44,
-      -width * 0.06,
-      crownH * 0.5,
-      -depth * 0.05,
-      material,
-      inkMaterial,
-    );
+    const cw = width * 0.46;
+    const cd = depth * 0.46;
+    const ox = -width * 0.06;
+    const oz = -depth * 0.05;
+
+    addSolidBox(crownGroup, cw, crownH, cd, ox, crownH * 0.5, oz, facadeMat);
+    addSolidBox(crownGroup, cw + 0.06, 0.07, cd + 0.06, ox, crownH - 0.01, oz, shared.darkSteel);
+
     pushBlock(crownGroup, cursorY);
     cursorY += crownH;
   }
 
-  // Rooftop spire as final assembly cap
-  if (antenna) {
-    const spireH = 1.05;
-    const spireGroup = new THREE.Group();
-    const spire = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.025, 0.04, spireH, 6),
-      new THREE.MeshBasicMaterial({ color: PALETTE.paper }),
+  // --- ROOFTOP CAP: HELIPAD OR COMMS SPIRE + AVIATION BEACON ---
+  if (helipad) {
+    const padGroup = new THREE.Group();
+    const padR = Math.min(width, depth) * 0.34;
+    const padDeck = new THREE.Mesh(
+      new THREE.CylinderGeometry(padR, padR * 1.05, 0.08, 20),
+      shared.darkSteel,
     );
-    spire.position.set(-width * 0.06, spireH * 0.5, -depth * 0.05);
-    spireGroup.add(spire);
+    padDeck.position.y = 0.04;
+    padDeck.receiveShadow = true;
+    padGroup.add(padDeck);
+
+    // Glowing Acid Yellow helipad landing ring
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(padR * 0.72, padR * 0.84, 24),
+      createGlowMaterial(PALETTE.yellow, 1.4),
+    );
+    ring.rotation.x = -Math.PI * 0.5;
+    ring.position.y = 0.085;
+    padGroup.add(ring);
+
+    pushBlock(padGroup, cursorY);
+    cursorY += 0.08;
+  }
+
+  if (antenna) {
+    const spireH = 1.35;
+    const spireGroup = new THREE.Group();
+    const ox = -width * 0.06;
+    const oz = -depth * 0.05;
+
+    // Tapered steel comms mast
+    const mast = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.014, 0.052, spireH, 8),
+      shared.chromeSteel,
+    );
+    mast.position.set(ox, spireH * 0.5, oz);
+    spireGroup.add(mast);
+
+    // Horizontal microwave transmitter crossbars
+    addSolidBox(spireGroup, 0.36, 0.025, 0.025, ox, spireH * 0.58, oz, shared.darkSteel, false, false);
+    addSolidBox(spireGroup, 0.025, 0.025, 0.3, ox, spireH * 0.72, oz, shared.darkSteel, false, false);
+
+    // Secondary whip antenna
+    const whip = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.008, 0.016, spireH * 0.65, 6),
+      shared.chromeSteel,
+    );
+    whip.position.set(ox + 0.18, spireH * 0.32, oz + 0.14);
+    spireGroup.add(whip);
+
+    // Blinking red/amber Blade Runner aviation warning beacon at peak
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), beaconMat.clone());
+    beacon.position.set(ox, spireH + 0.04, oz);
+    spireGroup.add(beacon);
+    beacons.push(beacon);
+
     pushBlock(spireGroup, cursorY);
   }
 
-  return { group, blocks };
+  return { group, blocks, beacons };
 }
 
 export interface ConstructionTowerHandle extends ModularTowerHandle {
-  hoistedCube?: THREE.Mesh;
+  hoistedCube?: THREE.Group;
   cubeBaseY: number;
 }
 
 /**
- * Builds one of the Age-22 under-construction towers out of discrete story blocks:
- * solid lower floors followed by open structural scaffold stories & yellow rails
- * + optional glowing hoisted energy cube at the crown.
+ * Builds an Age-22 under-construction cyberpunk skyscraper:
+ * - Solid finished lower podium + stories
+ * - Exposed dark-steel I-beam skeleton, concrete central elevator core,
+ *   metal floor decking, Acid Yellow industrial safety perimeter rails,
+ *   active tungsten work floodlights, and an optional glowing Quantum Payload Crate!
  */
 export function createUnderConstructionTower(opts: {
   width: number;
@@ -303,8 +522,8 @@ export function createUnderConstructionTower(opts: {
   openFloors: number;
   floorHeight?: number;
   withGlowingCube?: boolean;
-  material: THREE.Material;
-  inkMaterial: THREE.LineBasicMaterial;
+  district: DistrictMaterialHandle;
+  shared: SharedPBRMaterials;
 }): ConstructionTowerHandle {
   const {
     width,
@@ -313,8 +532,8 @@ export function createUnderConstructionTower(opts: {
     openFloors,
     floorHeight = 0.58,
     withGlowingCube = false,
-    material,
-    inkMaterial,
+    district,
+    shared,
   } = opts;
 
   const base = createFinishedTower({
@@ -323,15 +542,15 @@ export function createUnderConstructionTower(opts: {
     stories: solidStories,
     storyHeight: floorHeight,
     tiers: 1,
-    windowStyle: 'ribbons',
-    material,
-    inkMaterial,
+    accentColor: PALETTE.yellow,
+    district,
+    shared,
   });
 
-  const { group, blocks } = base;
-  let cursorY = 0.38 + solidStories * floorHeight;
+  const { group, blocks, beacons } = base;
+  let cursorY = 0.44 + solidStories * floorHeight;
 
-  const colThick = 0.11;
+  const colThick = 0.1;
   const hw = width * 0.46;
   const hd = depth * 0.46;
   const colCoords: [number, number][] = [
@@ -345,17 +564,32 @@ export function createUnderConstructionTower(opts: {
     [hw, 0],
   ];
 
-  const yellowScaffoldLine = createGlowLineMaterial(PALETTE.yellow, 1.32);
-  const yellowSlabMat = new THREE.MeshBasicMaterial({ color: PALETTE.yellow });
+  const hazardMat = new THREE.MeshStandardMaterial({
+    map: createHazardStripeTexture(),
+    roughness: 0.55,
+    metalness: 0.35,
+  });
+  const workLampMat = createGlowMaterial(PALETTE.yellow, 1.85);
 
-  // Each open construction floor is its own modular story block!
   for (let f = 1; f <= openFloors; f++) {
     const floorGroup = new THREE.Group();
-    const isTopTwo = f >= openFloors - 1;
+    const isTop = f === openFloors;
 
-    // 8 structural columns for this story
+    // Central raw concrete elevator shaft core
+    addSolidBox(
+      floorGroup,
+      width * 0.38,
+      floorHeight,
+      depth * 0.38,
+      0,
+      floorHeight * 0.5,
+      0,
+      shared.concreteBase,
+    );
+
+    // 8 structural dark steel I-beam columns
     for (const [cx, cz] of colCoords) {
-      addInkedBox(
+      addSolidBox(
         floorGroup,
         colThick,
         floorHeight,
@@ -363,42 +597,65 @@ export function createUnderConstructionTower(opts: {
         cx,
         floorHeight * 0.5,
         cz,
-        material,
-        inkMaterial,
+        shared.darkSteel,
       );
     }
 
-    // Floor slab cap
-    addInkedBox(
+    // Perimeter steel floor girders
+    addSolidBox(floorGroup, width * 0.96, 0.08, 0.09, 0, floorHeight - 0.04, hd, shared.darkSteel);
+    addSolidBox(floorGroup, width * 0.96, 0.08, 0.09, 0, floorHeight - 0.04, -hd, shared.darkSteel);
+    addSolidBox(floorGroup, 0.09, 0.08, depth * 0.96, hw, floorHeight - 0.04, 0, shared.darkSteel);
+    addSolidBox(floorGroup, 0.09, 0.08, depth * 0.96, -hw, floorHeight - 0.04, 0, shared.darkSteel);
+
+    // Concrete/steel floor deck slab
+    addSolidBox(
       floorGroup,
-      width * 0.96,
-      0.09,
-      depth * 0.96,
+      width * 0.94,
+      0.07,
+      depth * 0.94,
       0,
       floorHeight,
       0,
-      isTopTwo && withGlowingCube ? yellowSlabMat : material,
-      inkMaterial,
+      isTop && withGlowingCube ? hazardMat : shared.concreteBase,
     );
 
-    // Acid Yellow scaffolding cross-bracing on upper floors
+    // Active construction site tungsten strip work-lights under the ceiling slab!
+    if (f >= openFloors - 2) {
+      addSolidBox(floorGroup, width * 0.55, 0.025, 0.04, 0, floorHeight - 0.06, hd * 0.4, workLampMat, false, false);
+      addSolidBox(floorGroup, width * 0.55, 0.025, 0.04, 0, floorHeight - 0.06, -hd * 0.4, workLampMat, false, false);
+    }
+
+    // Acid Yellow 3D volumetric PBR steel scaffolding rails & diagonal X-bracing!
     if (f >= Math.max(1, openFloors - 2)) {
-      const rx = width * 0.52;
-      const rz = depth * 0.52;
-      const y0 = 0;
-      const y1 = floorHeight * 0.92;
-      const railPts = [
-        -rx, y1, rz, rx, y1, rz,
-        rx, y1, rz, rx, y1, -rz,
-        rx, y1, -rz, -rx, y1, -rz,
-        -rx, y1, -rz, -rx, y1, rz,
-        -rx, y0, rz, rx, y1, rz,
-        rx, y0, rz, -rx, y1, rz,
-        rx, y0, rz, rx, y1, -rz,
+      const rx = width * 0.53;
+      const rz = depth * 0.53;
+      const y0 = 0.02;
+      const y1 = floorHeight * 0.94;
+      const scaffoldBeams: BeamSpec[] = [
+        // Horizontal guardrails
+        { a: new THREE.Vector3(-rx, y1, rz), b: new THREE.Vector3(rx, y1, rz), thickness: 0.026 },
+        { a: new THREE.Vector3(rx, y1, rz), b: new THREE.Vector3(rx, y1, -rz), thickness: 0.026 },
+        { a: new THREE.Vector3(rx, y1, -rz), b: new THREE.Vector3(-rx, y1, -rz), thickness: 0.026 },
+        { a: new THREE.Vector3(-rx, y1, -rz), b: new THREE.Vector3(-rx, y1, rz), thickness: 0.026 },
+        // Mid guardrails
+        { a: new THREE.Vector3(-rx, y1 * 0.5, rz), b: new THREE.Vector3(rx, y1 * 0.5, rz), thickness: 0.018 },
+        { a: new THREE.Vector3(rx, y1 * 0.5, rz), b: new THREE.Vector3(rx, y1 * 0.5, -rz), thickness: 0.018 },
+        // Diagonal steel cross-braces on front, right, and left faces
+        { a: new THREE.Vector3(-rx, y0, rz), b: new THREE.Vector3(rx, y1, rz), thickness: 0.018 },
+        { a: new THREE.Vector3(rx, y0, rz), b: new THREE.Vector3(-rx, y1, rz), thickness: 0.018 },
+        { a: new THREE.Vector3(rx, y0, rz), b: new THREE.Vector3(rx, y1, -rz), thickness: 0.018 },
+        { a: new THREE.Vector3(rx, y0, -rz), b: new THREE.Vector3(rx, y1, rz), thickness: 0.018 },
+        { a: new THREE.Vector3(-rx, y0, -rz), b: new THREE.Vector3(-rx, y1, rz), thickness: 0.018 },
+        { a: new THREE.Vector3(-rx, y0, rz), b: new THREE.Vector3(-rx, y1, -rz), thickness: 0.018 },
       ];
-      const railGeom = new THREE.BufferGeometry();
-      railGeom.setAttribute('position', new THREE.Float32BufferAttribute(railPts, 3));
-      floorGroup.add(new THREE.LineSegments(railGeom, yellowScaffoldLine));
+      floorGroup.add(buildInstancedTruss(scaffoldBeams, shared.yellowSteel, false));
+
+      // Vertical yellow scaffold corner standards
+      for (const sx of [-rx, rx]) {
+        for (const sz of [-rz, rz]) {
+          addSolidBox(floorGroup, 0.036, floorHeight, 0.036, sx, floorHeight * 0.5, sz, shared.yellowSteel, false, false);
+        }
+      }
     }
 
     floorGroup.position.y = cursorY;
@@ -413,19 +670,36 @@ export function createUnderConstructionTower(opts: {
     cursorY += floorHeight;
   }
 
-  let hoistedCube: THREE.Mesh | undefined;
-  const cubeBaseY = cursorY + 0.45;
+  let hoistedCube: THREE.Group | undefined;
+  const cubeBaseY = cursorY + 0.5;
   if (withGlowingCube) {
     const cubeBlock = new THREE.Group();
-    const cubeGeom = new THREE.BoxGeometry(0.68, 0.68, 0.68);
-    hoistedCube = new THREE.Mesh(cubeGeom, createGlowMaterial(PALETTE.yellow, 1.22));
-    hoistedCube.position.set(0, 0.45, 0);
-    hoistedCube.add(
-      new THREE.LineSegments(
-        new THREE.EdgesGeometry(cubeGeom),
-        createGlowLineMaterial(PALETTE.paper, 1.35),
-      ),
+    hoistedCube = new THREE.Group();
+    hoistedCube.position.set(0, 0.52, 0);
+
+    // Glowing quantum energy core
+    const core = new THREE.Mesh(
+      new THREE.BoxGeometry(0.56, 0.56, 0.56),
+      createGlowMaterial(PALETTE.yellow, 1.5),
     );
+    hoistedCube.add(core);
+
+    // Machined dark-titanium containment frame around the hoisted payload
+    const frameSize = 0.72;
+    const bar = 0.065;
+    const hfs = frameSize * 0.5;
+    for (const sx of [-hfs, hfs]) {
+      for (const sz of [-hfs, hfs]) {
+        addSolidBox(hoistedCube, bar, frameSize, bar, sx, 0, sz, shared.darkSteel);
+      }
+    }
+    for (const sy of [-hfs, hfs]) {
+      addSolidBox(hoistedCube, frameSize, bar, bar, 0, sy, hfs, shared.darkSteel);
+      addSolidBox(hoistedCube, frameSize, bar, bar, 0, sy, -hfs, shared.darkSteel);
+      addSolidBox(hoistedCube, bar, bar, frameSize, hfs, sy, 0, shared.darkSteel);
+      addSolidBox(hoistedCube, bar, bar, frameSize, -hfs, sy, 0, shared.darkSteel);
+    }
+
     cubeBlock.add(hoistedCube);
     cubeBlock.position.y = cursorY;
     group.add(cubeBlock);
@@ -438,7 +712,7 @@ export function createUnderConstructionTower(opts: {
     });
   }
 
-  return { group, blocks, hoistedCube, cubeBaseY };
+  return { group, blocks, beacons, hoistedCube, cubeBaseY };
 }
 
 export interface FloorSignHandle {
@@ -449,9 +723,9 @@ export interface FloorSignHandle {
 }
 
 /**
- * Mounts crisp architectural window-lettering signs onto the front (+Z) and
- * right (+X) facades of a building floor (like real printed text on office
- * windows), plus a per-floor hover glow collar that lights up when hovered.
+ * Mounts sleek cyberpunk illuminated architectural LED marquee strips onto the
+ * front (+Z) and right (+X) glass facades of a Blog Tower story, plus a crisp
+ * Acid Yellow holographic hover frame when hovered.
  */
 export function createFloorWindowSign(opts: {
   text: string;
@@ -468,48 +742,46 @@ export function createFloorWindowSign(opts: {
   canvas.height = 112;
   const ctx = canvas.getContext('2d')!;
 
-  // Dark architectural tinted glass backing
-  ctx.fillStyle = '#191719';
+  // Dark LED glass panel backing
+  ctx.fillStyle = '#0c1020';
   ctx.fillRect(0, 0, 512, 112);
 
-  // Subtle colored left tab inside window
+  // Subtle glowing horizontal edge bars
   ctx.fillStyle = accentColor;
-  ctx.fillRect(0, 0, 26, 112);
+  ctx.fillRect(0, 0, 22, 112);
+  ctx.fillRect(0, 0, 512, 4);
+  ctx.fillRect(0, 108, 512, 4);
 
-  // Crisp printed window lettering
+  // Crisp illuminated lettering
   ctx.fillStyle = '#FFF8E9';
-  ctx.font = '700 44px "Sofia Sans Condensed", "Arial Narrow", sans-serif';
+  ctx.font = '700 42px "Sofia Sans Condensed", "Arial Narrow", sans-serif';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 44, 58);
+  ctx.fillText(text, 40, 58);
+
+  // Fine LED scanlines
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  for (let y = 0; y < 112; y += 4) ctx.fillRect(0, y, 512, 1.5);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.anisotropy = 8;
   tex.colorSpace = THREE.SRGBColorSpace;
 
-  const signMat = new THREE.MeshBasicMaterial({ map: tex });
-  const winH = storyHeight * 0.44;
-  const wy = storyHeight * 0.52;
+  const signMat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+  const winH = storyHeight * 0.42;
+  const wy = storyHeight * 0.5;
 
-  // Front (+Z) window lettering strip
-  const frontSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(width * 0.84, winH),
-    signMat,
-  );
-  frontSign.position.set(0, wy, depth * 0.5 + 0.036);
+  const frontSign = new THREE.Mesh(new THREE.PlaneGeometry(width * 0.86, winH), signMat);
+  frontSign.position.set(0, wy, depth * 0.5 + 0.048);
   group.add(frontSign);
 
-  // Right (+X) window lettering strip (visible in isometric & 360° orbit!)
-  const rightSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(depth * 0.84, winH),
-    signMat,
-  );
+  const rightSign = new THREE.Mesh(new THREE.PlaneGeometry(depth * 0.86, winH), signMat);
   rightSign.rotation.y = Math.PI * 0.5;
-  rightSign.position.set(width * 0.5 + 0.036, wy, 0);
+  rightSign.position.set(width * 0.5 + 0.048, wy, 0);
   group.add(rightSign);
 
-  // Per-floor hover glow overlay (lights up bright Acid Yellow when hovered!)
+  // Per-floor hover glow overlay
   const glowMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(PALETTE.yellow).multiplyScalar(1.3),
+    color: new THREE.Color(PALETTE.yellow).multiplyScalar(1.35),
     transparent: true,
     opacity: 0,
     blending: THREE.AdditiveBlending,
@@ -517,17 +789,16 @@ export function createFloorWindowSign(opts: {
     toneMapped: false,
   });
   const glowBox = new THREE.Mesh(
-    new THREE.BoxGeometry(width + 0.08, storyHeight + 0.02, depth + 0.08),
+    new THREE.BoxGeometry(width + 0.14, storyHeight + 0.02, depth + 0.14),
     glowMat,
   );
   glowBox.position.set(0, storyHeight * 0.5, 0);
   group.add(glowBox);
 
-  // Crisp glowing yellow wireframe outline around the hovered story
-  const frameMat = createGlowLineMaterial(PALETTE.yellow, 1.55, 0);
+  const frameMat = createGlowLineMaterial(PALETTE.yellow, 1.65, 0);
   const frame = new THREE.LineSegments(
     new THREE.EdgesGeometry(
-      new THREE.BoxGeometry(width + 0.1, storyHeight + 0.04, depth + 0.1),
+      new THREE.BoxGeometry(width + 0.16, storyHeight + 0.04, depth + 0.16),
     ),
     frameMat,
   );
@@ -538,19 +809,16 @@ export function createFloorWindowSign(opts: {
 }
 
 /**
- * Paints a crisp architectural street-block label directly onto the city ground
- * (high-DPI canvas texture so it stays razor-sharp from any 360° orbit angle).
+ * Paints a sleek glowing inlaid cyberpunk street-district plate directly onto the wet plaza deck.
  */
 export function createStreetBlockPlate(opts: {
   label: string;
   sublabel: string;
   width: number;
   depth: number;
-  bgColor: string;
-  fgColor: string;
   accentColor: string;
 }): THREE.Mesh {
-  const { label, sublabel, width, depth, bgColor, fgColor, accentColor } = opts;
+  const { label, sublabel, width, depth, accentColor } = opts;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 192;
@@ -558,28 +826,27 @@ export function createStreetBlockPlate(opts: {
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  // Crisp architectural ground stencil plate
-  ctx.fillStyle = bgColor;
+  // Dark metallic recessed plaza plate with glowing neon border
+  ctx.fillStyle = 'rgba(12, 13, 20, 0.88)';
   ctx.fillRect(10, 14, 492, 164);
 
-  ctx.strokeStyle = '#191719';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(10, 14, 492, 164);
+  ctx.strokeStyle = accentColor;
+  ctx.lineWidth = 5;
+  ctx.strokeRect(12, 16, 488, 160);
 
-  // Left accent bar
+  // Left glowing LED bar
   ctx.fillStyle = accentColor;
-  ctx.fillRect(14, 18, 22, 156);
+  ctx.fillRect(18, 22, 18, 148);
 
-  // Typography
-  ctx.fillStyle = fgColor;
-  ctx.font = '700 46px "Sofia Sans Condensed", "Arial Narrow", sans-serif';
+  // Crisp illuminated stencil typography
+  ctx.fillStyle = '#FFF8E9';
+  ctx.font = '700 44px "Sofia Sans Condensed", "Arial Narrow", sans-serif';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, 54, 74);
+  ctx.fillText(label, 52, 76);
 
-  ctx.fillStyle = fgColor;
-  ctx.globalAlpha = 0.72;
-  ctx.font = '700 26px "Sofia Sans Condensed", "Arial Narrow", sans-serif';
-  ctx.fillText(sublabel, 54, 132);
+  ctx.fillStyle = accentColor;
+  ctx.font = '700 24px "Sofia Sans Condensed", "Arial Narrow", sans-serif';
+  ctx.fillText(sublabel, 52, 132);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.anisotropy = 8;
@@ -589,6 +856,7 @@ export function createStreetBlockPlate(opts: {
     map: tex,
     transparent: true,
     depthWrite: false,
+    toneMapped: false,
   });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), mat);
   mesh.rotation.x = -Math.PI / 2;
@@ -596,59 +864,94 @@ export function createStreetBlockPlate(opts: {
 }
 
 /**
- * Builds a minimalist upright architectural street sign totem on the sidewalk.
+ * Builds a cyberpunk holographic street totem / terminal kiosk on the wet sidewalk.
  */
 export function createStreetSign(opts: {
   text: string;
   accentColor: number;
+  shared: SharedPBRMaterials;
 }): THREE.Group {
-  const { text, accentColor } = opts;
+  const { text, accentColor, shared } = opts;
   const group = new THREE.Group();
-  const inkMat = createInkEdgeMaterial();
 
-  // Slim dark post
+  // Heavy industrial steel pedestal base + post
+  addSolidBox(group, 0.24, 0.14, 0.24, 0, 0.07, 0, shared.darkSteel);
   const post = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.03, 0.03, 0.95, 6),
-    new THREE.MeshBasicMaterial({ color: PALETTE.ink }),
+    new THREE.CylinderGeometry(0.032, 0.042, 1.05, 8),
+    shared.darkSteel,
   );
-  post.position.y = 0.475;
+  post.position.y = 0.56;
   group.add(post);
 
-  // Sign blade canvas texture
+  const accentHex = `#${accentColor.toString(16).padStart(6, '0')}`;
   const canvas = document.createElement('canvas');
   canvas.width = 384;
   canvas.height = 96;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#191719';
+  ctx.fillStyle = '#0c0e18';
   ctx.fillRect(0, 0, 384, 96);
-  ctx.strokeStyle = '#FFF8E9';
+  ctx.strokeStyle = accentHex;
   ctx.lineWidth = 6;
   ctx.strokeRect(3, 3, 378, 90);
-  ctx.fillStyle = `#${accentColor.toString(16).padStart(6, '0')}`;
-  ctx.fillRect(6, 6, 18, 84);
+  ctx.fillStyle = accentHex;
+  ctx.fillRect(6, 6, 16, 84);
   ctx.fillStyle = '#FFF8E9';
-  ctx.font = '700 38px "Sofia Sans Condensed", "Arial Narrow", sans-serif';
+  ctx.font = '700 36px "Sofia Sans Condensed", "Arial Narrow", sans-serif';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 38, 50);
+  ctx.fillText(text, 36, 50);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.anisotropy = 8;
   tex.colorSpace = THREE.SRGBColorSpace;
 
-  const bladeGeom = new THREE.BoxGeometry(1.45, 0.34, 0.06);
-  const sideMat = new THREE.MeshBasicMaterial({ color: PALETTE.ink });
-  const faceMat = new THREE.MeshBasicMaterial({ map: tex });
+  const bladeGeom = new THREE.BoxGeometry(1.48, 0.34, 0.07);
+  const faceMat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
   const blade = new THREE.Mesh(bladeGeom, [
-    sideMat,
-    sideMat,
-    sideMat,
-    sideMat,
+    shared.darkSteel,
+    shared.darkSteel,
+    shared.darkSteel,
+    shared.darkSteel,
     faceMat,
     faceMat,
   ]);
-  blade.position.set(0.55, 0.84, 0);
-  blade.add(new THREE.LineSegments(new THREE.EdgesGeometry(bladeGeom), inkMat));
+  blade.position.set(0.56, 0.92, 0);
   group.add(blade);
+
+  return group;
+}
+
+/**
+ * Builds a Blade Runner street lamp with metallic mast, glowing sodium/cyan luminaire,
+ * and a soft volumetric mist light cone.
+ */
+export function createCyberStreetLamp(
+  colorHex: number,
+  shared: SharedPBRMaterials,
+): THREE.Group {
+  const group = new THREE.Group();
+
+  // Tapered dark steel pole
+  const pole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.022, 0.045, 1.35, 8),
+    shared.darkSteel,
+  );
+  pole.position.y = 0.675;
+  pole.castShadow = true;
+  group.add(pole);
+
+  // Angled luminaire arm
+  addSolidBox(group, 0.32, 0.035, 0.045, 0.14, 1.33, 0, shared.darkSteel);
+
+  // Glowing lamp emitter
+  addSolidBox(group, 0.18, 0.028, 0.07, 0.24, 1.305, 0, createGlowMaterial(colorHex, 2.0), false, false);
+
+  // Soft volumetric light cone cutting through wet night mist
+  const cone = new THREE.Mesh(
+    new THREE.ConeGeometry(0.62, 1.3, 16, 1, true),
+    createVolumetricBeamMaterial(colorHex, 0.14),
+  );
+  cone.position.set(0.24, 0.65, 0);
+  group.add(cone);
 
   return group;
 }
@@ -657,6 +960,7 @@ export interface LatticeCraneHandle {
   group: THREE.Group;
   jibPivot: THREE.Group;
   hookGroup: THREE.Group;
+  beacon: THREE.Mesh;
 }
 
 interface BeamSpec {
@@ -665,16 +969,15 @@ interface BeamSpec {
   thickness: number;
 }
 
-/**
- * Converts an array of 3D structural struts into a single high-definition
- * InstancedMesh of volumetric steel beams (zero 1px WebGL line aliasing).
- */
 function buildInstancedTruss(
   beams: BeamSpec[],
   material: THREE.Material,
+  castShadow = true,
 ): THREE.InstancedMesh {
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
   const mesh = new THREE.InstancedMesh(unitBox, material, beams.length);
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = true;
   const dummy = new THREE.Object3D();
   const up = new THREE.Vector3(0, 1, 0);
   const dir = new THREE.Vector3();
@@ -697,72 +1000,65 @@ function buildInstancedTruss(
 }
 
 /**
- * Builds a high-definition volumetric Acid Lemon Yellow (#FFE347) 3D steel
- * tower crane using real instanced structural beams, slewing turntable ring,
- * detailed operator cab, counterweight blocks, trolley carriage, and 3D hook.
+ * Builds a hyper-realistic PBR industrial steel Acid Yellow (#FFE347) tower crane:
+ * - Concrete ballast base + bolted steel mast with volumetric 3D X-bracing
+ * - Metallic slewing turntable gear ring
+ * - Glazed operator cab with warm illuminated interior instrument glow
+ * - Counterweight ballast blocks with hazard stripes
+ * - Working downward floodlights with volumetric light cones
+ * - Trolley carriage, braided steel hoist cables, hazard-striped pulley block,
+ *   and blinking red aviation beacon at the cathead peak!
  */
 export function createLatticeCrane(opts: {
   mastHeight: number;
   jibLength: number;
   counterJibLength?: number;
   rotationY?: number;
+  shared: SharedPBRMaterials;
 }): LatticeCraneHandle {
   const {
     mastHeight,
     jibLength,
     counterJibLength = jibLength * 0.36,
     rotationY = 0,
+    shared,
   } = opts;
 
   const group = new THREE.Group();
-  const inkMat = createInkEdgeMaterial();
+  const hazardMat = new THREE.MeshStandardMaterial({
+    map: createHazardStripeTexture(),
+    roughness: 0.55,
+    metalness: 0.3,
+  });
 
-  // Crisp Acid Yellow volumetric steel material (subtle highlight, zero washout)
-  const steelMat = new THREE.MeshBasicMaterial({ color: PALETTE.yellow });
-  const darkSteelMat = new THREE.MeshBasicMaterial({ color: 0xc9b02e });
-  const cableMat = new THREE.MeshBasicMaterial({ color: PALETTE.paper });
+  // Heavy anchored concrete + steel base plinth with hazard curb
+  addSolidBox(group, 1.02, 0.22, 1.02, 0, 0.11, 0, shared.concreteBase);
+  addSolidBox(group, 0.86, 0.14, 0.86, 0, 0.29, 0, hazardMat);
 
-  // Heavy anchored concrete/cobalt base plinth
-  addInkedBox(
-    group,
-    0.86,
-    0.26,
-    0.86,
-    0,
-    0.13,
-    0,
-    new THREE.MeshBasicMaterial({ color: PALETTE.cobalt }),
-    inkMat,
-  );
-
-  // --- 1. VOLUMETRIC 3D STEEL LATTICE MAST ---
-  const mw = 0.25;
-  const bays = Math.max(7, Math.round(mastHeight / 0.56));
-  const bayH = mastHeight / bays;
+  // --- 1. VOLUMETRIC PBR STEEL LATTICE MAST ---
+  const mw = 0.26;
+  const bays = Math.max(8, Math.round(mastHeight / 0.54));
   const mastBeams: BeamSpec[] = [];
   const mastBraces: BeamSpec[] = [];
 
-  const chordThick = 0.052;
-  const ringThick = 0.032;
-  const braceThick = 0.024;
+  const chordThick = 0.056;
+  const ringThick = 0.034;
+  const braceThick = 0.025;
 
-  // 4 thick vertical steel corner chords
   for (const sx of [-mw, mw]) {
     for (const sz of [-mw, mw]) {
       mastBeams.push({
-        a: new THREE.Vector3(sx, 0.24, sz),
+        a: new THREE.Vector3(sx, 0.34, sz),
         b: new THREE.Vector3(sx, mastHeight, sz),
         thickness: chordThick,
       });
     }
   }
 
-  // Horizontal rings + crisp 4-sided diagonal X-bracing per bay
   for (let i = 0; i < bays; i++) {
-    const y0 = 0.24 + (i / bays) * (mastHeight - 0.24);
-    const y1 = 0.24 + ((i + 1) / bays) * (mastHeight - 0.24);
+    const y0 = 0.34 + (i / bays) * (mastHeight - 0.34);
+    const y1 = 0.34 + ((i + 1) / bays) * (mastHeight - 0.34);
 
-    // Horizontal steel collars
     mastBeams.push(
       { a: new THREE.Vector3(-mw, y1, mw), b: new THREE.Vector3(mw, y1, mw), thickness: ringThick },
       { a: new THREE.Vector3(mw, y1, mw), b: new THREE.Vector3(mw, y1, -mw), thickness: ringThick },
@@ -770,86 +1066,65 @@ export function createLatticeCrane(opts: {
       { a: new THREE.Vector3(-mw, y1, -mw), b: new THREE.Vector3(-mw, y1, mw), thickness: ringThick },
     );
 
-    // Diagonal cross-braces on all 4 sides
     mastBraces.push(
       { a: new THREE.Vector3(-mw, y0, mw), b: new THREE.Vector3(mw, y1, mw), thickness: braceThick },
       { a: new THREE.Vector3(mw, y0, mw), b: new THREE.Vector3(-mw, y1, mw), thickness: braceThick },
+      { a: new THREE.Vector3(mw, y0, -mw), b: new THREE.Vector3(mw, y1, mw), thickness: braceThick },
+      { a: new THREE.Vector3(mw, y0, mw), b: new THREE.Vector3(mw, y1, -mw), thickness: braceThick },
       { a: new THREE.Vector3(-mw, y0, -mw), b: new THREE.Vector3(mw, y1, -mw), thickness: braceThick },
       { a: new THREE.Vector3(mw, y0, -mw), b: new THREE.Vector3(-mw, y1, -mw), thickness: braceThick },
-      { a: new THREE.Vector3(mw, y0, mw), b: new THREE.Vector3(mw, y1, -mw), thickness: braceThick },
-      { a: new THREE.Vector3(mw, y0, -mw), b: new THREE.Vector3(mw, y1, mw), thickness: braceThick },
       { a: new THREE.Vector3(-mw, y0, mw), b: new THREE.Vector3(-mw, y1, -mw), thickness: braceThick },
       { a: new THREE.Vector3(-mw, y0, -mw), b: new THREE.Vector3(-mw, y1, mw), thickness: braceThick },
     );
   }
 
-  group.add(buildInstancedTruss(mastBeams, steelMat));
-  group.add(buildInstancedTruss(mastBraces, darkSteelMat));
+  group.add(buildInstancedTruss(mastBeams, shared.yellowSteel));
+  group.add(buildInstancedTruss(mastBraces, shared.yellowSteelDark));
 
-  // Slewing turntable collar at mast crown
+  // Slewing turntable collar ring
   const collar = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.36, 0.36, 0.16, 12),
-    new THREE.MeshBasicMaterial({ color: PALETTE.ink }),
+    new THREE.CylinderGeometry(0.38, 0.42, 0.2, 16),
+    shared.darkSteel,
   );
   collar.position.set(0, mastHeight - 0.04, 0);
   group.add(collar);
 
   // --- 2. ROTATING JIB PIVOT ---
   const jibPivot = new THREE.Group();
-  jibPivot.position.set(0, mastHeight + 0.04, 0);
+  jibPivot.position.set(0, mastHeight + 0.06, 0);
   jibPivot.rotation.y = rotationY;
   group.add(jibPivot);
 
-  // Detailed Operator Cab (Warm Cream body + Cobalt wrap-around glazing)
-  addInkedBox(
-    jibPivot,
-    0.54,
-    0.54,
-    0.46,
-    0.34,
-    -0.24,
-    0.34,
-    new THREE.MeshBasicMaterial({ color: PALETTE.paper }),
-    inkMat,
-  );
-  const cabFrontWin = new THREE.Mesh(
-    new THREE.BoxGeometry(0.4, 0.26, 0.04),
-    new THREE.MeshBasicMaterial({ color: PALETTE.cobalt }),
-  );
-  cabFrontWin.position.set(0.36, -0.18, 0.58);
-  jibPivot.add(cabFrontWin);
-  const cabSideWin = new THREE.Mesh(
-    new THREE.BoxGeometry(0.04, 0.26, 0.32),
-    new THREE.MeshBasicMaterial({ color: PALETTE.cobalt }),
-  );
-  cabSideWin.position.set(0.62, -0.18, 0.34);
-  jibPivot.add(cabSideWin);
+  // Detailed Operator Cab with warm glowing console inside + reflective glass
+  addSolidBox(jibPivot, 0.56, 0.56, 0.48, 0.36, -0.24, 0.36, shared.darkSteel);
+  addSolidBox(jibPivot, 0.42, 0.28, 0.04, 0.38, -0.18, 0.6, shared.tintedGlass, false, false);
+  addSolidBox(jibPivot, 0.04, 0.28, 0.34, 0.64, -0.18, 0.36, shared.tintedGlass, false, false);
+  // Warm amber cab interior glow
+  addSolidBox(jibPivot, 0.36, 0.16, 0.28, 0.38, -0.22, 0.42, createGlowMaterial(PALETTE.amber, 1.3), false, false);
 
-  // Volumetric triangular truss boom + cathead peak
+  // Volumetric triangular boom truss + cathead A-frame peak
   const jibBeams: BeamSpec[] = [];
   const jibBraces: BeamSpec[] = [];
-  const jw = 0.22;
-  const jh = 0.42;
+  const jw = 0.23;
+  const jh = 0.44;
   const totalStart = -counterJibLength;
   const totalEnd = jibLength;
 
-  // 3 main longitudinal boom chords
   jibBeams.push(
-    { a: new THREE.Vector3(totalStart, 0, -jw), b: new THREE.Vector3(totalEnd, 0, -jw), thickness: 0.044 },
-    { a: new THREE.Vector3(totalStart, 0, jw), b: new THREE.Vector3(totalEnd, 0, jw), thickness: 0.044 },
-    { a: new THREE.Vector3(totalStart, jh, 0), b: new THREE.Vector3(totalEnd, jh, 0), thickness: 0.044 },
+    { a: new THREE.Vector3(totalStart, 0, -jw), b: new THREE.Vector3(totalEnd, 0, -jw), thickness: 0.048 },
+    { a: new THREE.Vector3(totalStart, 0, jw), b: new THREE.Vector3(totalEnd, 0, jw), thickness: 0.048 },
+    { a: new THREE.Vector3(totalStart, jh, 0), b: new THREE.Vector3(totalEnd, jh, 0), thickness: 0.048 },
   );
 
-  // Truss ribs & side diagonals along boom
-  const jibBays = Math.max(9, Math.round((totalEnd - totalStart) / 0.48));
+  const jibBays = Math.max(10, Math.round((totalEnd - totalStart) / 0.45));
   const stepX = (totalEnd - totalStart) / jibBays;
   for (let i = 0; i < jibBays; i++) {
     const x0 = totalStart + i * stepX;
     const x1 = x0 + stepX;
     jibBeams.push(
-      { a: new THREE.Vector3(x1, 0, -jw), b: new THREE.Vector3(x1, 0, jw), thickness: 0.028 },
-      { a: new THREE.Vector3(x1, 0, jw), b: new THREE.Vector3(x1, jh, 0), thickness: 0.028 },
-      { a: new THREE.Vector3(x1, jh, 0), b: new THREE.Vector3(x1, 0, -jw), thickness: 0.028 },
+      { a: new THREE.Vector3(x1, 0, -jw), b: new THREE.Vector3(x1, 0, jw), thickness: 0.03 },
+      { a: new THREE.Vector3(x1, 0, jw), b: new THREE.Vector3(x1, jh, 0), thickness: 0.03 },
+      { a: new THREE.Vector3(x1, jh, 0), b: new THREE.Vector3(x1, 0, -jw), thickness: 0.03 },
     );
     jibBraces.push(
       { a: new THREE.Vector3(x0, 0, jw), b: new THREE.Vector3(x1, jh, 0), thickness: 0.022 },
@@ -858,94 +1133,82 @@ export function createLatticeCrane(opts: {
     );
   }
 
-  // Cathead A-frame tower peak
-  const peakH = 1.28;
+  const peakH = 1.35;
   jibBeams.push(
-    { a: new THREE.Vector3(-mw, 0, mw), b: new THREE.Vector3(0, peakH, 0), thickness: 0.044 },
-    { a: new THREE.Vector3(mw, 0, mw), b: new THREE.Vector3(0, peakH, 0), thickness: 0.044 },
-    { a: new THREE.Vector3(mw, 0, -mw), b: new THREE.Vector3(0, peakH, 0), thickness: 0.044 },
-    { a: new THREE.Vector3(-mw, 0, -mw), b: new THREE.Vector3(0, peakH, 0), thickness: 0.044 },
+    { a: new THREE.Vector3(-mw, 0, mw), b: new THREE.Vector3(0, peakH, 0), thickness: 0.048 },
+    { a: new THREE.Vector3(mw, 0, mw), b: new THREE.Vector3(0, peakH, 0), thickness: 0.048 },
+    { a: new THREE.Vector3(mw, 0, -mw), b: new THREE.Vector3(0, peakH, 0), thickness: 0.048 },
+    { a: new THREE.Vector3(-mw, 0, -mw), b: new THREE.Vector3(0, peakH, 0), thickness: 0.048 },
   );
 
-  // Pendant tension cables (slender 3D steel rods)
   const pendantCables: BeamSpec[] = [
-    { a: new THREE.Vector3(0, peakH, 0), b: new THREE.Vector3(jibLength * 0.78, jh, 0), thickness: 0.018 },
-    { a: new THREE.Vector3(0, peakH, 0), b: new THREE.Vector3(jibLength * 0.42, jh, 0), thickness: 0.016 },
-    { a: new THREE.Vector3(0, peakH, 0), b: new THREE.Vector3(-counterJibLength * 0.88, jh, 0), thickness: 0.018 },
+    { a: new THREE.Vector3(0, peakH, 0), b: new THREE.Vector3(jibLength * 0.82, jh, 0), thickness: 0.02 },
+    { a: new THREE.Vector3(0, peakH, 0), b: new THREE.Vector3(jibLength * 0.44, jh, 0), thickness: 0.018 },
+    { a: new THREE.Vector3(0, peakH, 0), b: new THREE.Vector3(-counterJibLength * 0.9, jh, 0), thickness: 0.02 },
   ];
 
-  jibPivot.add(buildInstancedTruss(jibBeams, steelMat));
-  jibPivot.add(buildInstancedTruss(jibBraces, darkSteelMat));
-  jibPivot.add(buildInstancedTruss(pendantCables, cableMat));
+  jibPivot.add(buildInstancedTruss(jibBeams, shared.yellowSteel));
+  jibPivot.add(buildInstancedTruss(jibBraces, shared.yellowSteelDark));
+  jibPivot.add(buildInstancedTruss(pendantCables, shared.chromeSteel, false));
 
-  // Stepped Cobalt Counterweight Blocks
-  addInkedBox(
-    jibPivot,
-    0.82,
-    0.38,
-    0.58,
-    -counterJibLength * 0.72,
-    -0.08,
-    0,
-    new THREE.MeshBasicMaterial({ color: PALETTE.cobalt }),
-    inkMat,
+  // Blinking red aviation beacon at cathead peak
+  const beacon = new THREE.Mesh(
+    new THREE.SphereGeometry(0.065, 10, 10),
+    createGlowMaterial(0xff2e4c, 2.3),
   );
-  addInkedBox(
-    jibPivot,
-    0.48,
-    0.22,
-    0.44,
-    -counterJibLength * 0.76,
-    0.22,
-    0,
-    new THREE.MeshBasicMaterial({ color: PALETTE.paper }),
-    inkMat,
-  );
+  beacon.position.set(0, peakH + 0.08, 0);
+  jibPivot.add(beacon);
+
+  // Heavy industrial concrete & hazard-striped Counterweight Ballast Blocks
+  addSolidBox(jibPivot, 0.88, 0.42, 0.62, -counterJibLength * 0.72, -0.08, 0, shared.concreteBase);
+  addSolidBox(jibPivot, 0.52, 0.24, 0.48, -counterJibLength * 0.76, 0.24, 0, hazardMat);
+
+  // Working Crane Boom Floodlights with volumetric light cones cutting through haze!
+  const floodLampMat = createGlowMaterial(PALETTE.paper, 2.1);
+  for (const fx of [jibLength * 0.35, jibLength * 0.72]) {
+    addSolidBox(jibPivot, 0.16, 0.06, 0.16, fx, -0.05, 0, floodLampMat, false, false);
+    const beam = new THREE.Mesh(
+      new THREE.ConeGeometry(1.15, 3.6, 16, 1, true),
+      createVolumetricBeamMaterial(PALETTE.yellow, 0.09),
+    );
+    beam.position.set(fx, -1.85, 0);
+    jibPivot.add(beam);
+  }
 
   // --- 3. TROLLEY CARRIAGE & 3D HOIST HOOK ---
   const hookGroup = new THREE.Group();
   hookGroup.position.set(jibLength * 0.68, 0, 0);
   jibPivot.add(hookGroup);
 
-  // Trolley riding under the boom
-  addInkedBox(
-    hookGroup,
-    0.34,
-    0.12,
-    0.46,
-    0,
-    -0.06,
-    0,
-    new THREE.MeshBasicMaterial({ color: PALETTE.ink }),
-    inkMat,
-  );
+  addSolidBox(hookGroup, 0.38, 0.14, 0.48, 0, -0.06, 0, shared.darkSteel);
 
-  // Twin vertical steel hoist cables
-  const cableLen = 1.38;
+  const cableLen = 1.45;
   const cableA = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.012, 0.012, cableLen, 6),
-    cableMat,
+    new THREE.CylinderGeometry(0.014, 0.014, cableLen, 6),
+    shared.chromeSteel,
   );
-  cableA.position.set(-0.04, -cableLen * 0.5 - 0.1, 0);
+  cableA.position.set(-0.05, -cableLen * 0.5 - 0.1, 0);
   hookGroup.add(cableA);
   const cableB = cableA.clone();
-  cableB.position.x = 0.04;
+  cableB.position.x = 0.05;
   hookGroup.add(cableB);
 
-  // Pulley hook block
-  addInkedBox(
+  // Hazard-striped heavy pulley sheave block + glowing status lamp
+  addSolidBox(hookGroup, 0.26, 0.28, 0.22, 0, -cableLen - 0.18, 0, hazardMat);
+  addSolidBox(
     hookGroup,
-    0.22,
+    0.08,
+    0.08,
     0.24,
-    0.2,
     0,
-    -cableLen - 0.16,
+    -cableLen - 0.18,
     0,
-    createGlowMaterial(PALETTE.yellow, 1.25),
-    inkMat,
+    createGlowMaterial(PALETTE.yellow, 1.8),
+    false,
+    false,
   );
 
-  return { group, jibPivot, hookGroup };
+  return { group, jibPivot, hookGroup, beacon };
 }
 
 export interface SuperpositionHouseHandle {
@@ -961,7 +1224,10 @@ export interface SuperpositionHouseHandle {
 }
 
 /**
- * Builds the signature pitched-roof Quantum Superposition House.
+ * Builds the signature Blade Runner 2049 Holographic Quantum Superposition House:
+ * - Volumetric pink/cyan/yellow Fresnel hologram shells with scanlines & glitch shift
+ * - Crisp glowing neon architectural wireframe + internal structural truss lines
+ * - Subtle downward holographic projection light-cone emitter base
  */
 export function createSuperpositionHouse(opts: {
   width?: number;
@@ -995,43 +1261,59 @@ export function createSuperpositionHouse(opts: {
   });
   houseGeom.translate(0, 0, -depth * 0.5);
 
+  // Crisp glowing neon magenta primary wireframe
   const outerEdges = new THREE.EdgesGeometry(houseGeom, 12);
-  const wireMat = createGlowLineMaterial(PALETTE.pink, 1.5, 0.96);
+  const wireMat = createGlowLineMaterial(PALETTE.pink, 1.85, 0.96);
   const wireframe = new THREE.LineSegments(outerEdges, wireMat);
   group.add(wireframe);
 
+  // Architectural holographic blueprint detail lines (doorway, floor slabs, roof trusses)
   const detailPts: number[] = [];
   const fz = depth * 0.5 + 0.01;
   detailPts.push(
-    -0.22, 0, fz, -0.22, 0.65, fz,
-    -0.22, 0.65, fz, 0.22, 0.65, fz,
-    0.22, 0.65, fz, 0.22, 0, fz,
-    -hw, wallHeight * 0.52, fz, hw, wallHeight * 0.52, fz,
-    -hw, wallHeight * 0.52, -fz, hw, wallHeight * 0.52, -fz,
+    -0.24, 0, fz, -0.24, 0.68, fz,
+    -0.24, 0.68, fz, 0.24, 0.68, fz,
+    0.24, 0.68, fz, 0.24, 0, fz,
+    -hw, wallHeight * 0.5, fz, hw, wallHeight * 0.5, fz,
+    -hw, wallHeight * 0.5, -fz, hw, wallHeight * 0.5, -fz,
+    // Internal diagonal holographic truss ribs
+    -hw, 0, fz, 0, wallHeight + roofHeight, fz,
+    hw, 0, fz, 0, wallHeight + roofHeight, fz,
+    0, 0, -fz, 0, wallHeight + roofHeight, -fz,
   );
   const detailGeom = new THREE.BufferGeometry();
   detailGeom.setAttribute('position', new THREE.Float32BufferAttribute(detailPts, 3));
-  group.add(new THREE.LineSegments(detailGeom, createGlowLineMaterial(PALETTE.pink, 1.2, 0.65)));
+  group.add(new THREE.LineSegments(detailGeom, createGlowLineMaterial(PALETTE.cyan, 1.35, 0.65)));
 
   const matA = createSuperpositionShaderMaterial(phase);
   const matB = createSuperpositionShaderMaterial(phase + 2.4);
 
   const ghostA = new THREE.Mesh(houseGeom, matA);
-  ghostA.scale.set(0.86, 0.88, 0.86);
+  ghostA.scale.set(0.88, 0.9, 0.88);
   ghostA.position.set(-0.18, 0.04, 0.08);
   group.add(ghostA);
 
   const ghostB = new THREE.Mesh(houseGeom, matB);
-  ghostB.scale.set(0.82, 0.92, 0.82);
+  ghostB.scale.set(0.84, 0.94, 0.84);
   ghostB.position.set(0.2, 0.02, -0.1);
   group.add(ghostB);
 
+  // Secondary holographic phase-echo wireframe
   const echoWire = new THREE.LineSegments(
     outerEdges,
-    createGlowLineMaterial(PALETTE.pink, 1.2, 0.35),
+    createGlowLineMaterial(PALETTE.pink, 1.3, 0.36),
   );
   echoWire.position.set(0.14, 0.05, -0.12);
   group.add(echoWire);
+
+  // Volumetric upward hologram projection cone beneath the floating house
+  const projCone = new THREE.Mesh(
+    new THREE.ConeGeometry(width * 0.58, 1.45, 20, 1, true),
+    createVolumetricBeamMaterial(PALETTE.pink, 0.16),
+  );
+  projCone.rotation.x = Math.PI; // Narrow emitter point below, flaring up into house!
+  projCone.position.y = -0.72;
+  group.add(projCone);
 
   return {
     group,

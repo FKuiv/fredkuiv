@@ -11,6 +11,7 @@ import {
   type TowerFocusId,
   buildCityScene,
 } from './cityScene';
+import { createCyberpunkEnvMap } from './pbrTextures';
 import type { InputCategory } from '../../data/swarmInputs';
 import type { SectionId } from '../../data/portfolio';
 import {
@@ -51,15 +52,17 @@ export function bootCityInSuperposition(): void {
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.15;
 
   // --- Camera ---
   const camera = new THREE.PerspectiveCamera(
     25,
     window.innerWidth / window.innerHeight,
     0.1,
-    160,
+    240,
   );
   camera.position.copy(CAMERA_POSES.sideview.position);
 
@@ -76,17 +79,18 @@ export function bootCityInSuperposition(): void {
   controls.target.copy(CAMERA_POSES.sideview.target);
   controls.update();
 
-  // --- Scene ---
+  // --- Scene & Procedural Cyberpunk HDRI Environment ---
   const city = buildCityScene();
+  city.scene.environment = createCyberpunkEnvMap(renderer);
 
-  // --- Selective Bloom Post-Processing ---
+  // --- Selective Cinematic Bloom Post-Processing ---
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(city.scene, camera));
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(window.innerWidth, window.innerHeight),
-    0.34,
-    0.42,
-    1.05,
+    0.46,
+    0.58,
+    0.92,
   );
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
