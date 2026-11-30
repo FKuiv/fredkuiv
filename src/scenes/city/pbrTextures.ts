@@ -289,7 +289,7 @@ export function createWetDeckTextureSet(): PBRTextureSet {
     bCtx.fillRect(x, y, sz, sz);
   }
 
-  // Architectural plaza slab expansion joints (crisp 4x4 concrete tile grid)
+  // Architectural plaza slab expansion joints + subtle etched cyberpunk PCB micro-traces
   const tiles = 4;
   const step = size / tiles;
   aCtx.strokeStyle = 'rgba(6, 6, 10, 0.78)';
@@ -309,6 +309,38 @@ export function createWetDeckTextureSet(): PBRTextureSet {
       ctx.lineTo(size, p);
       ctx.stroke();
     }
+  }
+
+  // Etched circuit-board micro-traces & solder via rings inlaid into each concrete slab
+  for (let i = 0; i < 22; i++) {
+    const sx = Math.floor(rand() * 16) * (size / 16);
+    const sy = Math.floor(rand() * 16) * (size / 16);
+    const len1 = (2 + Math.floor(rand() * 4)) * (size / 16);
+    const diag = (1 + Math.floor(rand() * 2)) * (size / 16) * (rand() > 0.5 ? 1 : -1);
+    const len2 = (1 + Math.floor(rand() * 3)) * (size / 16);
+
+    const drawTrace = (ctx: CanvasRenderingContext2D, stroke: string, width: number) => {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + len1, sy);
+      ctx.lineTo(sx + len1 + Math.abs(diag), sy + diag);
+      ctx.lineTo(sx + len1 + Math.abs(diag) + len2, sy + diag);
+      ctx.stroke();
+
+      // Circular PCB via pads at endpoints
+      ctx.fillStyle = stroke;
+      ctx.beginPath();
+      ctx.arc(sx, sy, width * 1.4, 0, Math.PI * 2);
+      ctx.arc(sx + len1 + Math.abs(diag) + len2, sy + diag, width * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    };
+
+    // Metallic copper-slate etched channel in albedo, smooth reflective metal in roughness, recessed in bump
+    drawTrace(aCtx, 'rgba(62, 82, 128, 0.38)', 2.5);
+    drawTrace(rCtx, '#2a2a2a', 3);
+    drawTrace(bCtx, '#424242', 3);
   }
 
   // Organic multi-layered rain-slicked streaks & irregular wet asphalt reflections

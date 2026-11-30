@@ -395,9 +395,9 @@ function createUnderworldChassis(
     group.add(girder);
   }
 
-  // Central Underworld Nanotech Reactor Core Ring + Volumetric Down-Shaft
+  // Central Underworld Nanotech Reactor Core Ring + Vertical Conduit Column plugging into City Deck!
   const reactorRing = new THREE.Mesh(
-    new THREE.TorusGeometry(1.65, 0.09, 12, 36),
+    new THREE.TorusGeometry(1.75, 0.11, 14, 40),
     shared.darkSteel,
   );
   reactorRing.rotation.x = Math.PI * 0.5;
@@ -405,12 +405,41 @@ function createUnderworldChassis(
   group.add(reactorRing);
 
   const reactorGlow = new THREE.Mesh(
-    new THREE.TorusGeometry(1.45, 0.038, 10, 36),
-    createGlowMaterial(PALETTE.cyan, 1.55),
+    new THREE.TorusGeometry(1.52, 0.045, 10, 40),
+    createGlowMaterial(PALETTE.cyan, 1.65),
   );
   reactorGlow.rotation.x = Math.PI * 0.5;
   reactorGlow.position.set(0, -1.98, 0);
   group.add(reactorGlow);
+
+  // Secondary inner Acid Yellow turbine ring
+  const reactorInnerGlow = new THREE.Mesh(
+    new THREE.TorusGeometry(0.95, 0.032, 10, 32),
+    createGlowMaterial(PALETTE.yellow, 1.55),
+  );
+  reactorInnerGlow.rotation.x = Math.PI * 0.5;
+  reactorInnerGlow.position.set(0, -1.92, 0);
+  group.add(reactorInnerGlow);
+
+  // Vertical armored conduit shaft physically connecting the underside reactor circle up into the city slab!
+  const coreColumn = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.72, 0.88, 1.58, 24, 1, true),
+    createGlowMaterial(PALETTE.cyan, 1.15),
+  );
+  coreColumn.position.set(0, -1.2, 0);
+  group.add(coreColumn);
+
+  // Dark titanium structural ribs cradling the vertical energy shaft
+  for (let k = 0; k < 6; k++) {
+    const ang = (k / 6) * Math.PI * 2;
+    const rib = new THREE.Mesh(
+      new THREE.BoxGeometry(0.12, 1.58, 0.16),
+      shared.darkSteel,
+    );
+    rib.position.set(Math.cos(ang) * 0.84, -1.2, Math.sin(ang) * 0.84);
+    rib.rotation.y = -ang;
+    group.add(rib);
+  }
 
   // Soft volumetric light shaft radiating downward from the central reactor core
   const reactorShaft = new THREE.Mesh(

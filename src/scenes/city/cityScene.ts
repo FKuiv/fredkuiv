@@ -24,6 +24,7 @@ import {
   updateModularAssembly,
 } from './architecturalKit';
 import { type IdeaSwarmHandle, buildIdeaSwarm } from './ideaSwarm';
+import { createCityCircuitBoard } from './circuitBoard';
 import type { InputCategory } from '../../data/swarmInputs';
 import { BLOG_POSTS } from '../../data/portfolio';
 
@@ -328,6 +329,10 @@ export function buildCityScene(): CitySceneHandle {
     lamp.rotation.y = lc.rotY;
     cityRoot.add(lamp);
   }
+
+  // --- 1A. CIRCUIT-BOARD ENERGY DISTRIBUTION NETWORK (Connects Underside Core -> Every Building!) ---
+  const circuitBoard = createCityCircuitBoard(shared);
+  cityRoot.add(circuitBoard.group);
 
   // --- 1B. GROUND STREET BLOCK PLATES & HOLOGRAPHIC STREET SIGNS ---
   const cvPlate = createStreetBlockPlate({
@@ -1094,6 +1099,10 @@ export function buildCityScene(): CitySceneHandle {
       hoveredCellId,
       cameraQuaternion,
     );
+
+    // Circuit-board ground network: accelerate energy flow when inspecting an idea cell or tower!
+    const energyBoost = selectedCellId || hoveredCellId ? 1.0 : focusedTower ? 0.55 : 0.0;
+    circuitBoard.update(elapsed, dt, energyBoost);
   }
 
   return {
