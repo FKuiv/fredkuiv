@@ -429,7 +429,10 @@ export function bootCityInSuperposition(): void {
   canvas.addEventListener('click', (e) => {
     const moved = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
     if (moved > 6) return;
-    if (activeSection) return;
+    if (activeSection) {
+      closeDrawer();
+      return;
+    }
 
     pointerNdc.set(
       (e.clientX / window.innerWidth) * 2 - 1,
