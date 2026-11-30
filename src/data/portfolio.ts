@@ -28,6 +28,39 @@ export interface HobbyItem {
   linkedCellId: string;
 }
 
+export const LINKEDIN_URL = 'https://www.linkedin.com/in/fred-kuiv-ab9039249/';
+
+export interface SideProjectItem {
+  title: string;
+  tag: string;
+  period: string;
+  summary: string;
+}
+
+export const SIDE_PROJECTS: SideProjectItem[] = [
+  {
+    title: 'City in Superposition (3D WebGL)',
+    tag: 'SIDE PROJECT',
+    period: '2026',
+    summary:
+      'Procedural PBR cyberpunk portfolio built in Three.js & Astro with dynamic Day/Night Blade Runner atmospheres and an interactive nanotech underworld.',
+  },
+  {
+    title: 'Quantum Circuit Visualizer & Labs',
+    tag: 'EXTRACURRICULAR',
+    period: '2025 — 2026',
+    summary:
+      'Interactive experiments translating qubit interference, Bloch spheres, and quantum gates into tactile browser tools.',
+  },
+  {
+    title: 'Student Dev & Creative Tech Builds',
+    tag: 'EXTRACURRICULAR',
+    period: '2023 — 2025',
+    summary:
+      'Hackathons, university engineering projects, and rapid web prototypes built alongside fellow students and designers.',
+  },
+];
+
 export const CV_CONTENT = {
   kicker: 'OUT // CV & WORK',
   title: 'BUILDING AT 22',

@@ -177,29 +177,30 @@ export function createCityCircuitBoard(
     hubGroup.add(pin);
   }
 
-  // --- 2. CIRCUIT-BOARD TRACKS TO EVERY BUILDING, CRANE & FOREGROUND PLAZA ---
-  // Routed with prominent multi-lane trunks across the open foreground avenue (z = 2.2..3.2)
-  // AND rear service corridors so the glowing PCB motherboard network is unmistakably visible!
+  // --- 2. CIRCUIT-BOARD TRACKS TO EVERY MEANINGFUL BUILDING & CRANE ---
+  // Routed with prominent multi-lane trunks across the now-open foreground avenue (z = 2.0..3.6)
+  // so every building's energy supply from the central underworld hub is clearly visible!
   const routes: CircuitRouteSpec[] = [
-    // CV District (Left — Hyper Cobalt / Electric Cyan)
-    { target: [-7.0, 0.4], color: PALETTE.cyan, trunkZ: 2.55, dualLane: true },
-    { target: [-5.4, -1.0], color: PALETTE.cobalt, trunkZ: 2.15, dualLane: true },
-    { target: [-3.55, 0.2], color: PALETTE.cyan, trunkZ: 2.35, dualLane: true },
-    { target: [-5.15, 1.85], color: PALETTE.cobalt, trunkZ: 3.15, dualLane: true },
-    { target: [-5.6, 4.1], color: PALETTE.cyan, trunkZ: 3.35 },
+    // HOBBIES Studio (Far-Left — Neon Pink)
+    { target: [-6.2, 0.85], color: PALETTE.pink, trunkZ: 2.95, dualLane: true },
 
-    // Age-22 Active Construction Site & Cranes (Center — Acid Yellow)
-    { target: [-1.25, 0.45], color: PALETTE.yellow, trunkZ: 1.95, dualLane: true },
-    { target: [1.55, 0.35], color: PALETTE.yellow, trunkZ: 1.95, dualLane: true },
-    { target: [0.15, 4.1], color: PALETTE.yellow, trunkZ: 2.95, dualLane: true },
+    // SIDE PROJECTS & Extracurriculars Lab (Left-Mid Foreground — Acid Yellow)
+    { target: [-4.15, 1.75], color: PALETTE.yellow, trunkZ: 3.35, dualLane: true },
+
+    // CV & LinkedIn Spire + CV Hero Tower (Center-Left — Electric Cyan / Hyper Cobalt)
+    { target: [-4.3, -0.95], color: PALETTE.cobalt, trunkZ: 2.35, dualLane: true },
+    { target: [-1.25, 0.45], color: PALETTE.cyan, trunkZ: 1.95, dualLane: true },
     { target: [-3.25, -1.25], color: PALETTE.yellow, trunkZ: -1.6 },
+
+    // UPCOMING BLOG / New Dispatches Tower & Right Crane (Center-Right — Acid Yellow)
+    { target: [1.55, 0.35], color: PALETTE.yellow, trunkZ: 1.95, dualLane: true },
     { target: [3.45, -1.15], color: PALETTE.yellow, trunkZ: -1.55 },
 
-    // Blog / Dispatch District (Right — Neon Pink / Cyan)
-    { target: [4.2, -0.4], color: PALETTE.pink, trunkZ: 2.25, dualLane: true },
-    { target: [5.5, 1.55], color: PALETTE.pink, trunkZ: 2.95, dualLane: true },
-    { target: [6.9, -0.7], color: PALETTE.cyan, trunkZ: 2.55, dualLane: true },
-    { target: [5.45, 4.1], color: PALETTE.pink, trunkZ: 3.35 },
+    // BLOG Published Dispatches Building (Front-Right — Neon Pink)
+    { target: [4.15, 1.35], color: PALETTE.pink, trunkZ: 3.05, dualLane: true },
+
+    // Far-Right Superposition Studio (Cyan)
+    { target: [6.6, -0.65], color: PALETTE.cyan, trunkZ: 2.45, dualLane: true },
 
     // Background Skyline Towers (Cobalt / Pink)
     { target: [-1.6, -2.9], color: PALETTE.cobalt, trunkZ: -2.2 },

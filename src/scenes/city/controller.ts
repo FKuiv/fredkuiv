@@ -514,7 +514,10 @@ export function bootCityInSuperposition(): void {
         | BuildingClickMeta
         | undefined;
       if (meta) {
-        if (meta.type === 'blog-post' && meta.slug) {
+        if (meta.type === 'external-url' && meta.url) {
+          // Clicking rooftop LinkedIn hologram opens Fred's LinkedIn directly in a new tab!
+          window.open(meta.url, '_blank', 'noopener,noreferrer');
+        } else if (meta.type === 'blog-post' && meta.slug) {
           // Clicking an individual blog floor zooms into that level & opens the post CENTERED!
           openDrawer('blog', {
             layout: 'center',
@@ -522,15 +525,20 @@ export function bootCityInSuperposition(): void {
             customAnchor: meta.anchor.clone(),
             customTower: 'blog-tower',
           });
-        } else if (meta.type === 'district-group' && meta.section) {
-          // Clicking the wider street block / ground area opens the group list on the RIGHT SIDE!
-          openDrawer(meta.section, {
+        } else if (meta.type === 'blog-list') {
+          openDrawer('blog', {
             layout: 'side',
+            customAnchor: meta.anchor.clone(),
+            customTower: 'blog-tower',
+          });
+        } else if (meta.type === 'hobbies') {
+          openDrawer('hobbies', {
+            layout: 'center',
             customAnchor: meta.anchor.clone(),
             customTower: meta.towerId,
           });
         } else {
-          // Clicking a CV building opens the CV drawer on the RIGHT SIDE with leader line!
+          // Clicking CV Tower, CV Spire, or Side Projects Lab opens the CV modal!
           openDrawer('cv', {
             layout: 'side',
             customAnchor: meta.anchor.clone(),

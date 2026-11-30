@@ -8,17 +8,20 @@ import {
   updateDistrictPBRState,
 } from './materials';
 import {
+  type BuilderDroneCrewHandle,
   type ConstructionTowerHandle,
   type FloorSignHandle,
+  type HoloSignHandle,
   type LatticeCraneHandle,
   type StoryBlock,
   type SuperpositionHouseHandle,
+  createBuilderDroneCrew,
   createCyberStreetLamp,
   createFinishedTower,
   createFloorWindowSign,
+  createHolographicRooftopSign,
   createLatticeCrane,
-  createStreetBlockPlate,
-  createStreetSign,
+  createLinkedInHologram,
   createSuperpositionHouse,
   createUnderConstructionTower,
   updateModularAssembly,
@@ -26,7 +29,7 @@ import {
 import { type IdeaSwarmHandle, buildIdeaSwarm } from './ideaSwarm';
 import { createCityCircuitBoard } from './circuitBoard';
 import type { InputCategory } from '../../data/swarmInputs';
-import { BLOG_POSTS } from '../../data/portfolio';
+import { BLOG_POSTS, LINKEDIN_URL } from '../../data/portfolio';
 
 export type CameraPreset =
   | 'sideview'
@@ -38,13 +41,14 @@ export type CameraPreset =
 export type TowerFocusId = 'cv-tower' | 'site-tower' | 'blog-tower';
 
 export interface BuildingClickMeta {
-  type: 'cv' | 'blog-post' | 'district-group';
-  section?: 'cv' | 'blog';
+  type: 'cv' | 'hobbies' | 'blog-post' | 'blog-list' | 'external-url';
+  section?: 'cv' | 'blog' | 'hobbies';
   towerId: TowerFocusId;
   floorKey?: string;
   label: string;
   sublabel: string;
   slug?: string;
+  url?: string;
   anchor: THREE.Vector3;
 }
 
@@ -334,53 +338,12 @@ export function buildCityScene(): CitySceneHandle {
   const circuitBoard = createCityCircuitBoard(shared);
   cityRoot.add(circuitBoard.group);
 
-  // --- 1B. GROUND STREET BLOCK PLATES & HOLOGRAPHIC STREET SIGNS ---
-  const cvPlate = createStreetBlockPlate({
-    label: 'CV // CAREER AVE',
-    sublabel: 'BLOCK 01 · WORK & MILESTONES',
-    width: 3.7,
-    depth: 1.35,
-    accentColor: '#FFE347',
-  });
-  cvPlate.position.set(-5.6, 0.02, 4.1);
-  cityRoot.add(cvPlate);
-
-  const buildPlate = createStreetBlockPlate({
-    label: 'AGE 22 // SITE 02',
-    sublabel: 'ACTIVE CONSTRUCTION · QUANTUM',
-    width: 3.9,
-    depth: 1.35,
-    accentColor: '#2CE6FF',
-  });
-  buildPlate.position.set(0.15, 0.02, 4.1);
-  cityRoot.add(buildPlate);
-
-  const blogPlate = createStreetBlockPlate({
-    label: 'BLOG // DISPATCH SQ',
-    sublabel: 'BLOCK 03 · ESSAYS & NOTES',
-    width: 3.6,
-    depth: 1.35,
-    accentColor: '#FF4F9A',
-  });
-  blogPlate.position.set(5.45, 0.02, 4.1);
-  cityRoot.add(blogPlate);
-
-  const signCV = createStreetSign({ text: '01 · CAREER AVE', accentColor: PALETTE.yellow, shared });
-  signCV.position.set(-7.6, 0, 3.1);
-  cityRoot.add(signCV);
-
-  const signSite = createStreetSign({ text: '02 · AGE 22 SITE', accentColor: PALETTE.pink, shared });
-  signSite.position.set(-1.95, 0, 3.1);
-  cityRoot.add(signSite);
-
-  const signBlog = createStreetSign({ text: '03 · DISPATCH SQ', accentColor: PALETTE.cobalt, shared });
-  signBlog.position.set(3.45, 0, 3.1);
-  cityRoot.add(signBlog);
-
-  // --- 2. COMPLETED CYBERPUNK ARCHITECTURAL SKYLINE (MODULAR STORY-BY-STORY) ---
+  // --- 2. MEANINGFUL CYBERPUNK BUILDINGS (SELF-LABELING WITH HOLOGRAPHIC SIGNS & LIVELY CONSTRUCTION) ---
   const modularBuildings: ModularBuildingEntry[] = [];
   const interactiveBuildingMeshes: THREE.Mesh[] = [];
   const allBeacons: THREE.Mesh[] = [];
+  const holoSigns: HoloSignHandle[] = [];
+  const droneCrews: BuilderDroneCrewHandle[] = [];
 
   const tagObjectTree = (root: THREE.Object3D, meta: BuildingClickMeta) => {
     root.traverse((obj) => {
@@ -409,113 +372,155 @@ export function buildCityScene(): CitySceneHandle {
   const cvMeta: BuildingClickMeta = {
     type: 'cv',
     towerId: 'cv-tower',
-    label: '01 · CAREER AVE — CV & WORK',
-    sublabel: 'CLICK TO OPEN CV',
-    anchor: new THREE.Vector3(-2.7, 2.9, 0.9),
+    label: 'CV // EXPERIENCE & WORK',
+    sublabel: 'CLICK TO OPEN CV & PROJECTS',
+    anchor: new THREE.Vector3(-2.6, 3.0, 0.4),
   };
 
-  const siteMeta: BuildingClickMeta = {
+  const projectsMeta: BuildingClickMeta = {
     type: 'cv',
-    towerId: 'site-tower',
-    label: '02 · AGE 22 SITE — QUANTUM EXCHANGE',
-    sublabel: 'CLICK TO OPEN CV',
-    anchor: new THREE.Vector3(2.4, 2.5, 1.1),
+    towerId: 'cv-tower',
+    label: 'SIDE PROJECTS & EXTRACURRICULARS',
+    sublabel: 'IN PROGRESS — CLICK TO OPEN CV',
+    anchor: new THREE.Vector3(-4.15, 2.3, 1.75),
   };
 
-  // Far-left brutalist block with rooftop helipad
-  registerModular(
-    createFinishedTower({
-      width: 1.55,
-      depth: 1.55,
-      stories: 3,
-      storyHeight: 0.62,
-      tiers: 1,
-      accentColor: PALETTE.cobalt,
-      helipad: true,
-      district: shared.cv,
-      shared,
-    }),
-    -7.0,
-    0.4,
-    2017.5,
-    2019.5,
-    cvMeta,
-  );
+  const hobbiesMeta: BuildingClickMeta = {
+    type: 'hobbies',
+    section: 'hobbies',
+    towerId: 'cv-tower',
+    label: 'HOBBIES // CREATIVE STUDIO',
+    sublabel: 'IN PROGRESS — CLICK TO EXPLORE HOBBIES',
+    anchor: new THREE.Vector3(-6.2, 2.4, 0.85),
+  };
 
-  // Left-wing tall stepped skyscraper with comms spire & vertical neon billboard
-  registerModular(
-    createFinishedTower({
-      width: 1.65,
-      depth: 1.65,
-      stories: 6,
-      storyHeight: 0.6,
-      tiers: 3,
-      accentColor: PALETTE.cobalt,
-      antenna: true,
-      billboard: {
-        title: 'FRED\nKUIV',
-        subtitle: 'SECTOR 01 · CV',
-        code: 'SYS // 2026',
-        primary: '#2CE6FF',
-        secondary: '#FFE347',
-        side: 'front',
-      },
-      district: shared.cv,
-      shared,
-    }),
-    -5.4,
-    -1.0,
-    2018,
-    2022,
-    cvMeta,
-  );
+  const upcomingBlogMeta: BuildingClickMeta = {
+    type: 'blog-list',
+    section: 'blog',
+    towerId: 'blog-tower',
+    label: 'UPCOMING BLOG // NEW DISPATCHES WIP',
+    sublabel: 'ACTIVELY BUILDING — CLICK FOR ALL POSTS',
+    anchor: new THREE.Vector3(1.55, 3.2, 0.35),
+  };
 
-  // Left-mid bold CV Spire Hero with spire & vertical billboard
-  registerModular(
-    createFinishedTower({
-      width: 1.75,
-      depth: 1.55,
-      stories: 7,
-      storyHeight: 0.6,
-      tiers: 2,
-      accentColor: PALETTE.cyan,
-      antenna: true,
-      billboard: {
-        title: 'BUILD\nSELF',
-        subtitle: 'ENGINEERING',
-        code: '01 · CAREER',
-        primary: '#2146E8',
-        secondary: '#FF4F9A',
-        side: 'front',
-      },
-      district: shared.cv,
-      shared,
-    }),
-    -3.55,
-    0.2,
-    2019,
-    2023.2,
-    cvMeta,
-  );
+  // --- 2A. HOBBIES BUILDING (Far-Left Upper City Studio + Builder Drones + Pink HOBBIES Hologram!) ---
+  const hobbiesTower = createFinishedTower({
+    width: 1.65,
+    depth: 1.55,
+    stories: 3,
+    storyHeight: 0.58,
+    tiers: 1,
+    accentColor: PALETTE.pink,
+    district: shared.cv,
+    shared,
+  });
+  registerModular(hobbiesTower, -6.2, 0.85, 2018.0, 2021.0, hobbiesMeta);
 
-  // Left foreground podium
-  registerModular(
-    createFinishedTower({
-      width: 1.75,
-      depth: 1.5,
-      stories: 2,
-      storyHeight: 0.62,
-      tiers: 1,
-      accentColor: PALETTE.yellow,
-      district: shared.cv,
-      shared,
-    }),
-    -5.15,
-    1.85,
-    2018.2,
-    2020.5,
-    cvMeta,
-  );
+  const hobbiesTopY = 0.44 + 3 * 0.58;
+  const hobbiesDrones = createBuilderDroneCrew({
+    width: 1.65,
+    depth: 1.55,
+    height: 0.62,
+    accentColor: PALETTE.pink,
+    droneCount: 2,
+    phase: 0.4,
+    shared,
+  });
+  hobbiesDrones.group.position.set(-6.2, hobbiesTopY, 0.85);
+  cityRoot.add(hobbiesDrones.group);
+  droneCrews.push(hobbiesDrones);
+
+  const hobbiesSign = createHolographicRooftopSign({
+    title: 'HOBBIES',
+    subtitle: 'CRAFT & SOUND',
+    accentHex: '#FF4F9A',
+    accentNum: PALETTE.pink,
+    width: 1.68,
+    height: 0.56,
+    phase: 0.0,
+    shared,
+  });
+  hobbiesSign.group.position.set(-6.2, hobbiesTopY + 0.62, 0.85);
+  cityRoot.add(hobbiesSign.group);
+  holoSigns.push(hobbiesSign);
+  tagObjectTree(hobbiesSign.group, hobbiesMeta);
+
+  // --- 2B. SIDE PROJECTS & EXTRACURRICULARS BUILDING (Smaller Tech Lab + Builder Drones + Yellow PROJECTS Hologram!) ---
+  const projectsTower = createFinishedTower({
+    width: 1.65,
+    depth: 1.5,
+    stories: 2,
+    storyHeight: 0.6,
+    tiers: 1,
+    accentColor: PALETTE.yellow,
+    district: shared.site,
+    shared,
+  });
+  registerModular(projectsTower, -4.15, 1.75, 2019.0, 2022.0, projectsMeta);
+
+  const projectsTopY = 0.44 + 2 * 0.6;
+  const projectsDrones = createBuilderDroneCrew({
+    width: 1.65,
+    depth: 1.5,
+    height: 0.64,
+    accentColor: PALETTE.yellow,
+    droneCount: 2,
+    phase: 2.2,
+    shared,
+  });
+  projectsDrones.group.position.set(-4.15, projectsTopY, 1.75);
+  cityRoot.add(projectsDrones.group);
+  droneCrews.push(projectsDrones);
+
+  const projectsSign = createHolographicRooftopSign({
+    title: 'PROJECTS',
+    subtitle: 'SIDE BUILDS',
+    accentHex: '#FFE347',
+    accentNum: PALETTE.yellow,
+    width: 1.68,
+    height: 0.56,
+    phase: 1.5,
+    shared,
+  });
+  projectsSign.group.position.set(-4.15, projectsTopY + 0.64, 1.75);
+  cityRoot.add(projectsSign.group);
+  holoSigns.push(projectsSign);
+  tagObjectTree(projectsSign.group, projectsMeta);
+
+  // --- 2C. CV & LINKEDIN SPIRE (Finished CV Annex topped with Clickable Floating LinkedIn "in" Hologram!) ---
+  const cvSpireTower = createFinishedTower({
+    width: 1.75,
+    depth: 1.65,
+    stories: 5,
+    storyHeight: 0.6,
+    tiers: 2,
+    accentColor: PALETTE.cyan,
+    billboard: {
+      title: 'CV\nWORK',
+      subtitle: 'FRED KUIV',
+      code: 'EXPERIENCE',
+      primary: '#2CE6FF',
+      secondary: '#2146E8',
+      side: 'front',
+    },
+    district: shared.cv,
+    shared,
+  });
+  registerModular(cvSpireTower, -4.3, -0.95, 2018.5, 2023.0, cvMeta);
+
+  // Floating Clickable Rooftop LinkedIn ("in") Hologram — opens Fred's LinkedIn directly in a new tab!
+  const cvSpireTopY = 0.44 + 5 * 0.6 + 0.6 * 1.45;
+  const linkedInHolo = createLinkedInHologram(shared);
+  linkedInHolo.group.position.set(-4.38, cvSpireTopY, -1.0);
+  cityRoot.add(linkedInHolo.group);
+  tagObjectTree(linkedInHolo.group, {
+    type: 'external-url',
+    towerId: 'cv-tower',
+    url: LINKEDIN_URL,
+    label: 'LINKEDIN // FRED KUIV',
+    sublabel: 'CLICK TO OPEN PROFILE IN NEW TAB ↗',
+    anchor: new THREE.Vector3(-4.38, cvSpireTopY + 1.1, -1.0),
+  });
 
   // Background silhouette towers for 3D depth when spinning 360°
   registerModular(
@@ -554,19 +559,18 @@ export function buildCityScene(): CitySceneHandle {
     2023.5,
   );
 
-  // Right-wing finished Blog / Dispatch Hero Tower (EACH LEVEL = A BLOG POST!)
+  // --- 2D. BLOG BUILDING (Front Smaller Building with Published Posts + Builder Drones + Pink BLOG Hologram!) ---
   const blogHeroTower = createFinishedTower({
-    width: 1.65,
+    width: 1.75,
     depth: 1.65,
-    stories: 6,
-    storyHeight: 0.58,
-    tiers: 2,
+    stories: 3,
+    storyHeight: 0.62,
+    tiers: 1,
     accentColor: PALETTE.pink,
-    antenna: true,
     district: shared.blog,
     shared,
   });
-  registerModular(blogHeroTower, 4.2, -0.4, 2020.5, 2024.5);
+  registerModular(blogHeroTower, 4.15, 1.35, 2021.0, 2025.0);
 
   const blogSlugAnchors = new Map<string, THREE.Vector3>();
   const floorSigns = new Map<string, FloorSignHandle>();
@@ -577,28 +581,25 @@ export function buildCityScene(): CitySceneHandle {
     { label: '03 · WEBGL PBR', accent: '#2CE6FF' },
   ];
 
+  // Assign each of the 3 main stories (blocks[1..3]) 1-to-1 to a published blog post!
   blogHeroTower.blocks.forEach((blk, idx) => {
-    const isMainStory = idx >= 1 && idx <= 6;
-    const postIdx = Math.min(
-      BLOG_POSTS.length - 1,
-      Math.floor((Math.max(0, idx - 1) / 6) * BLOG_POSTS.length),
-    );
+    const isMainStory = idx >= 1 && idx <= 3;
+    const postIdx = Math.min(BLOG_POSTS.length - 1, Math.max(0, idx - 1));
     const post = BLOG_POSTS[postIdx];
-    const storyNum = String(idx + 1).padStart(2, '0');
+    const storyNum = String(postIdx + 1).padStart(2, '0');
     const floorKey = `blog-floor-${idx}`;
-    const anchor = new THREE.Vector3(4.2, Math.max(0.8, blk.targetY + 0.35), -0.4);
+    const anchor = new THREE.Vector3(4.15, Math.max(0.8, blk.targetY + 0.35), 1.35);
     if (!blogSlugAnchors.has(post.slug) && isMainStory) {
       blogSlugAnchors.set(post.slug, anchor.clone());
     }
 
     if (isMainStory) {
       const winMeta = BLOG_WINDOW_LABELS[postIdx % BLOG_WINDOW_LABELS.length];
-      const showWindowText = idx === 1 || idx === 3 || idx === 5;
       const sign = createFloorWindowSign({
-        text: showWindowText ? winMeta.label : `BLOG // ${post.tag}`,
-        width: 1.65,
+        text: winMeta.label,
+        width: 1.75,
         depth: 1.65,
-        storyHeight: 0.58,
+        storyHeight: 0.62,
         accentColor: winMeta.accent,
       });
       blk.group.add(sign.group);
@@ -610,101 +611,50 @@ export function buildCityScene(): CitySceneHandle {
       towerId: 'blog-tower',
       floorKey,
       slug: post.slug,
-      label: `FLOOR ${storyNum} · ${post.title.toUpperCase()}`,
+      label: `BLOG ${storyNum} · ${post.title.toUpperCase()}`,
       sublabel: `${post.tag} · ${post.date} — CLICK TO READ`,
       anchor,
     });
   });
 
-  // Invisible 3D district hit-pads over the wider ground area beneath each block
-  const addDistrictHitPad = (
-    x: number,
-    z: number,
-    w: number,
-    d: number,
-    meta: BuildingClickMeta,
-  ) => {
-    const pad = new THREE.Mesh(
-      new THREE.BoxGeometry(w, 0.55, d),
-      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
-    );
-    pad.position.set(x, 0.25, z);
-    cityRoot.add(pad);
-    tagObjectTree(pad, meta);
-  };
+  // Lively builder drones + holographic rooftop "BLOG" sign on top of the published Blog building!
+  const blogTopY = 0.44 + 3 * 0.62;
+  const blogDrones = createBuilderDroneCrew({
+    width: 1.75,
+    depth: 1.65,
+    height: 0.58,
+    accentColor: PALETTE.cyan,
+    droneCount: 2,
+    phase: 3.8,
+    shared,
+  });
+  blogDrones.group.position.set(4.15, blogTopY, 1.35);
+  cityRoot.add(blogDrones.group);
+  droneCrews.push(blogDrones);
 
-  const cvDistrictMeta: BuildingClickMeta = {
-    type: 'district-group',
-    section: 'cv',
-    towerId: 'cv-tower',
-    label: '01 · CAREER AVE (DISTRICT)',
-    sublabel: 'CLICK TO OPEN CV SIDEBAR',
-    anchor: new THREE.Vector3(-2.7, 2.9, 0.9),
-  };
-  const siteDistrictMeta: BuildingClickMeta = {
-    type: 'district-group',
-    section: 'cv',
-    towerId: 'site-tower',
-    label: '02 · AGE 22 SITE (DISTRICT)',
-    sublabel: 'CLICK TO OPEN CV SIDEBAR',
-    anchor: new THREE.Vector3(2.4, 2.5, 1.1),
-  };
-  const blogDistrictMeta: BuildingClickMeta = {
-    type: 'district-group',
+  const blogSign = createHolographicRooftopSign({
+    title: 'BLOG',
+    subtitle: 'DISPATCHES',
+    accentHex: '#FF4F9A',
+    accentNum: PALETTE.pink,
+    width: 1.65,
+    height: 0.56,
+    phase: 2.9,
+    shared,
+  });
+  blogSign.group.position.set(4.15, blogTopY + 0.58, 1.35);
+  cityRoot.add(blogSign.group);
+  holoSigns.push(blogSign);
+  tagObjectTree(blogSign.group, {
+    type: 'blog-list',
     section: 'blog',
     towerId: 'blog-tower',
-    label: '03 · DISPATCH SQ (ALL BLOG POSTS)',
-    sublabel: 'CLICK TO OPEN BLOG LIST',
-    anchor: new THREE.Vector3(5.0, 2.6, 0.3),
-  };
+    label: 'BLOG // ALL DISPATCHES',
+    sublabel: 'CLICK TO BROWSE ESSAYS',
+    anchor: new THREE.Vector3(4.15, blogTopY + 1.2, 1.35),
+  });
 
-  tagObjectTree(cvPlate, cvDistrictMeta);
-  tagObjectTree(signCV, cvDistrictMeta);
-  addDistrictHitPad(-5.6, 3.6, 4.8, 2.8, cvDistrictMeta);
-
-  tagObjectTree(buildPlate, siteDistrictMeta);
-  tagObjectTree(signSite, siteDistrictMeta);
-  addDistrictHitPad(0.15, 3.6, 4.8, 2.8, siteDistrictMeta);
-
-  tagObjectTree(blogPlate, blogDistrictMeta);
-  tagObjectTree(signBlog, blogDistrictMeta);
-  addDistrictHitPad(5.45, 3.6, 5.2, 2.8, blogDistrictMeta);
-
-  // Right-wing mid pavilion (Blog post 2)
-  registerModular(
-    createFinishedTower({
-      width: 1.55,
-      depth: 1.5,
-      stories: 3,
-      storyHeight: 0.6,
-      tiers: 1,
-      accentColor: PALETTE.pink,
-      billboard: {
-        title: 'BLOG\nSQ',
-        subtitle: 'DISPATCHES',
-        code: '03 · LOGS',
-        primary: '#FF4F9A',
-        secondary: '#2CE6FF',
-        side: 'right',
-      },
-      district: shared.blog,
-      shared,
-    }),
-    5.5,
-    1.55,
-    2021.5,
-    2024.2,
-    {
-      type: 'blog-post',
-      towerId: 'blog-tower',
-      slug: BLOG_POSTS[1].slug,
-      label: `BLOG · ${BLOG_POSTS[1].title.toUpperCase()}`,
-      sublabel: `${BLOG_POSTS[1].tag} — CLICK TO READ`,
-      anchor: new THREE.Vector3(6.2, 1.5, 1.9),
-    },
-  );
-
-  // Far-right low studio block (Blog post 3)
+  // Far-right studio pavilion beneath the Quantum Superposition Future Houses
   registerModular(
     createFinishedTower({
       width: 2.0,
@@ -717,8 +667,8 @@ export function buildCityScene(): CitySceneHandle {
       district: shared.blog,
       shared,
     }),
-    6.9,
-    -0.7,
+    6.6,
+    -0.65,
     2022,
     2025,
     {
@@ -727,13 +677,14 @@ export function buildCityScene(): CitySceneHandle {
       slug: BLOG_POSTS[2].slug,
       label: `BLOG · ${BLOG_POSTS[2].title.toUpperCase()}`,
       sublabel: `${BLOG_POSTS[2].tag} — CLICK TO READ`,
-      anchor: new THREE.Vector3(7.4, 1.0, -0.2),
+      anchor: new THREE.Vector3(6.6, 1.0, -0.65),
     },
   );
 
-  // --- 3. CENTERPIECE AGE-22 UNDER-CONSTRUCTION TOWERS & TWIN INDUSTRIAL CRANES ---
+  // --- 3. CENTERPIECE IN-CONSTRUCTION HERO TOWERS (CV HERO + UPCOMING BLOG TOWER) & TWIN CRANES ---
   const constructionTowers: ConstructionTowerHandle[] = [];
 
+  // Left centerpiece under-construction tower = CV & CAREER IN PROGRESS (actively built by Left Crane!)
   const leftConstruct = createUnderConstructionTower({
     width: 1.85,
     depth: 1.85,
@@ -741,12 +692,13 @@ export function buildCityScene(): CitySceneHandle {
     openFloors: 4,
     floorHeight: 0.58,
     withGlowingCube: false,
-    district: shared.site,
+    district: shared.cv,
     shared,
   });
-  registerModular(leftConstruct, -1.25, 0.45, 2021, 2026, siteMeta);
+  registerModular(leftConstruct, -1.25, 0.45, 2021, 2026, cvMeta);
   constructionTowers.push(leftConstruct);
 
+  // Right centerpiece under-construction tower = UPCOMING BLOG / NEW WORK IN PROGRESS (actively built by Right Crane!)
   const rightConstruct = createUnderConstructionTower({
     width: 1.85,
     depth: 1.85,
@@ -754,10 +706,10 @@ export function buildCityScene(): CitySceneHandle {
     openFloors: 4,
     floorHeight: 0.58,
     withGlowingCube: true,
-    district: shared.site,
+    district: shared.blog,
     shared,
   });
-  registerModular(rightConstruct, 1.55, 0.35, 2022, 2026, siteMeta);
+  registerModular(rightConstruct, 1.55, 0.35, 2022, 2026, upcomingBlogMeta);
   constructionTowers.push(rightConstruct);
 
   // Twin PBR Industrial Acid Yellow Lattice Cranes — staggered vertically (7.95 vs 6.75)
@@ -1039,6 +991,16 @@ export function buildCityScene(): CitySceneHandle {
     if (rightConstruct.hoistedCube) {
       rightConstruct.hoistedCube.rotation.y = elapsed * 0.45;
       rightConstruct.hoistedCube.position.y = 0.52 + Math.sin(elapsed * 1.8) * 0.08;
+    }
+
+    // Animate rooftop LinkedIn hologram, floating holographic building signs & autonomous builder drones!
+    linkedInHolo.update(elapsed);
+    for (const hs of holoSigns) {
+      hs.signMesh.position.y = hs.baseY + Math.sin(elapsed * 2.2 + hs.phase) * 0.055;
+      hs.signMesh.quaternion.copy(cameraQuaternion);
+    }
+    for (const crew of droneCrews) {
+      crew.update(elapsed);
     }
 
     // Blinking Blade Runner aviation warning beacons on rooftops & crane peaks

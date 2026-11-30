@@ -1377,3 +1377,416 @@ export function createSuperpositionHouse(opts: {
     phase,
   };
 }
+
+export interface HoloSignHandle {
+  group: THREE.Group;
+  signMesh: THREE.Mesh;
+  baseY: number;
+  phase: number;
+}
+
+/**
+ * Builds a Blade Runner floating holographic rooftop sign (`HOBBIES`, `PROJECTS`, `BLOG`, `CV`)
+ * projected upward from a rooftop titanium emitter pad with scanlines & soft light cone.
+ */
+export function createHolographicRooftopSign(opts: {
+  title: string;
+  subtitle?: string;
+  accentHex: string;
+  accentNum: number;
+  width?: number;
+  height?: number;
+  phase?: number;
+  shared: SharedPBRMaterials;
+}): HoloSignHandle {
+  const {
+    title,
+    subtitle,
+    accentHex,
+    accentNum,
+    width = 1.65,
+    height = 0.56,
+    phase = 0,
+    shared,
+  } = opts;
+
+  const group = new THREE.Group();
+
+  // Rooftop titanium holographic projector pad
+  const pad = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.32, 0.38, 0.09, 14),
+    shared.darkSteel,
+  );
+  pad.position.y = 0.045;
+  group.add(pad);
+
+  const emitterRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.16, 0.24, 18),
+    createGlowMaterial(accentNum, 1.8),
+  );
+  emitterRing.rotation.x = -Math.PI * 0.5;
+  emitterRing.position.y = 0.095;
+  group.add(emitterRing);
+
+  // Soft upward volumetric holographic projection cone
+  const cone = new THREE.Mesh(
+    new THREE.ConeGeometry(width * 0.42, 0.65, 16, 1, true),
+    createVolumetricBeamMaterial(accentNum, 0.2),
+  );
+  cone.rotation.x = Math.PI;
+  cone.position.y = 0.42;
+  group.add(cone);
+
+  // High-DPI holographic sign canvas with scanlines & neon border
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 176;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.clearRect(0, 0, 512, 176);
+  ctx.fillStyle = 'rgba(10, 14, 28, 0.58)';
+  ctx.fillRect(6, 6, 500, 164);
+
+  // Neon frame + corner brackets
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(8, 8, 496, 160);
+  ctx.fillStyle = accentHex;
+  ctx.fillRect(8, 8, 44, 12);
+  ctx.fillRect(460, 156, 44, 12);
+
+  // Crisp glowing typography
+  ctx.fillStyle = '#FFF8E9';
+  ctx.font = '700 66px "Medula One", "Sofia Sans Condensed", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(title, 256, subtitle ? 74 : 90);
+
+  if (subtitle) {
+    ctx.fillStyle = accentHex;
+    ctx.font = '700 26px "Sofia Sans Condensed", sans-serif';
+    ctx.fillText(subtitle, 256, 134);
+  }
+
+  // Holographic scanlines
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+  for (let y = 0; y < 176; y += 5) ctx.fillRect(6, y, 500, 2);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = 8;
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  const signMat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    toneMapped: false,
+  });
+
+  const baseY = 0.82;
+  const signMesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), signMat);
+  signMesh.position.y = baseY;
+  group.add(signMesh);
+
+  return { group, signMesh, baseY, phase };
+}
+
+export interface LinkedInHoloHandle {
+  group: THREE.Group;
+  hitMesh: THREE.Mesh;
+  badgeGroup: THREE.Group;
+  ring: THREE.Mesh;
+  update: (elapsed: number) => void;
+}
+
+/**
+ * Builds a clickable floating 3D holographic LinkedIn ("in") emblem projected
+ * above the CV Tower rooftop — clicking it immediately opens Fred's LinkedIn in a new tab!
+ */
+export function createLinkedInHologram(shared: SharedPBRMaterials): LinkedInHoloHandle {
+  const group = new THREE.Group();
+
+  // Rooftop holographic emitter pedestal
+  const ped = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.36, 0.44, 0.14, 16),
+    shared.darkSteel,
+  );
+  ped.position.y = 0.07;
+  group.add(ped);
+
+  const emitterGlow = new THREE.Mesh(
+    new THREE.RingGeometry(0.18, 0.3, 20),
+    createGlowMaterial(PALETTE.cyan, 1.9),
+  );
+  emitterGlow.rotation.x = -Math.PI * 0.5;
+  emitterGlow.position.y = 0.145;
+  group.add(emitterGlow);
+
+  // Upward volumetric cyan/cobalt holographic beam
+  const beam = new THREE.Mesh(
+    new THREE.ConeGeometry(0.62, 0.95, 18, 1, true),
+    createVolumetricBeamMaterial(PALETTE.cyan, 0.24),
+  );
+  beam.rotation.x = Math.PI;
+  beam.position.y = 0.62;
+  group.add(beam);
+
+  // Floating rotating holographic LinkedIn "in" badge
+  const badgeGroup = new THREE.Group();
+  badgeGroup.position.y = 1.12;
+  group.add(badgeGroup);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  // Rounded glowing LinkedIn square
+  ctx.clearRect(0, 0, 256, 256);
+  const r = 34;
+  ctx.beginPath();
+  ctx.moveTo(14 + r, 14);
+  ctx.lineTo(242 - r, 14);
+  ctx.quadraticCurveTo(242, 14, 242, 14 + r);
+  ctx.lineTo(242, 242 - r);
+  ctx.quadraticCurveTo(242, 242, 242 - r, 242);
+  ctx.lineTo(14 + r, 242);
+  ctx.quadraticCurveTo(14, 242, 14, 242 - r);
+  ctx.lineTo(14, 14 + r);
+  ctx.quadraticCurveTo(14, 14, 14 + r, 14);
+  ctx.closePath();
+
+  const grad = ctx.createLinearGradient(0, 0, 256, 256);
+  grad.addColorStop(0, 'rgba(33, 70, 232, 0.92)');
+  grad.addColorStop(1, 'rgba(44, 230, 255, 0.85)');
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.strokeStyle = '#FFF8E9';
+  ctx.lineWidth = 8;
+  ctx.stroke();
+
+  // Bold iconic "in" typography
+  ctx.fillStyle = '#FFF8E9';
+  ctx.font = '700 150px "Sofia Sans", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('in', 128, 134);
+
+  // Subtle holographic scanlines
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+  for (let y = 14; y < 242; y += 6) ctx.fillRect(14, y, 228, 2);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = 8;
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  const faceMat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    toneMapped: false,
+  });
+  const sideMat = createGlowMaterial(PALETTE.cyan, 1.5);
+
+  const badgeGeom = new THREE.BoxGeometry(0.86, 0.86, 0.12);
+  const hitMesh = new THREE.Mesh(badgeGeom, [
+    sideMat,
+    sideMat,
+    sideMat,
+    sideMat,
+    faceMat,
+    faceMat,
+  ]);
+  badgeGroup.add(hitMesh);
+
+  // Orbiting glowing cyan halo ring around the LinkedIn hologram
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(0.68, 0.022, 8, 32),
+    createGlowMaterial(PALETTE.cyan, 1.7),
+  );
+  ring.rotation.x = Math.PI * 0.42;
+  badgeGroup.add(ring);
+
+  function update(elapsed: number) {
+    badgeGroup.position.y = 1.12 + Math.sin(elapsed * 2.0) * 0.08;
+    badgeGroup.rotation.y = elapsed * 0.55;
+    ring.rotation.z = -elapsed * 0.9;
+  }
+
+  return { group, hitMesh, badgeGroup, ring, update };
+}
+
+export interface BuilderDroneCrewHandle {
+  group: THREE.Group;
+  update: (elapsed: number) => void;
+}
+
+/**
+ * Adds lively non-crane cyberpunk construction action to the upper in-progress
+ * level of a building:
+ * - Shimmering holographic wireframe "next floor" blueprint being fabricated
+ * - 2 autonomous flying builder micro-drones orbiting the upper steel girders
+ *   and firing intermittent cyan/yellow laser-welding beams + spark flashes!
+ */
+export function createBuilderDroneCrew(opts: {
+  width: number;
+  depth: number;
+  height?: number;
+  accentColor: number;
+  droneCount?: number;
+  phase?: number;
+  shared: SharedPBRMaterials;
+}): BuilderDroneCrewHandle {
+  const {
+    width,
+    depth,
+    height = 0.62,
+    accentColor,
+    droneCount = 2,
+    phase = 0,
+    shared,
+  } = opts;
+
+  const group = new THREE.Group();
+
+  // 4 exposed upper-floor corner steel I-beam stubs
+  const hw = width * 0.46;
+  const hd = depth * 0.46;
+  for (const sx of [-hw, hw]) {
+    for (const sz of [-hd, hd]) {
+      addSolidBox(group, 0.085, height, 0.085, sx, height * 0.5, sz, shared.darkSteel);
+    }
+  }
+
+  // Shimmering holographic wireframe "next floor under fabrication" blueprint
+  const holoWireMat = createGlowLineMaterial(accentColor, 1.55, 0.72);
+  const holoWire = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(width * 0.96, height, depth * 0.96)),
+    holoWireMat,
+  );
+  holoWire.position.y = height * 0.5;
+  group.add(holoWire);
+
+  // Subtle translucent holographic scan shell flashing as the floor materializes
+  const holoFillMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(accentColor).multiplyScalar(1.2),
+    transparent: true,
+    opacity: 0.12,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const holoFill = new THREE.Mesh(
+    new THREE.BoxGeometry(width * 0.94, height * 0.94, depth * 0.94),
+    holoFillMat,
+  );
+  holoFill.position.y = height * 0.5;
+  group.add(holoFill);
+
+  // Autonomous flying builder micro-drones with laser-welding beams & sparks
+  interface DroneUnit {
+    mesh: THREE.Group;
+    laser: THREE.Mesh;
+    spark: THREE.Mesh;
+    orbitR: number;
+    speed: number;
+    offset: number;
+    heightBias: number;
+  }
+  const drones: DroneUnit[] = [];
+  const laserMat = createGlowMaterial(PALETTE.cyan, 2.3);
+  const sparkMat = createGlowMaterial(PALETTE.yellow, 2.6);
+
+  for (let i = 0; i < droneCount; i++) {
+    const drone = new THREE.Group();
+    const hull = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.11, 0),
+      shared.darkSteel,
+    );
+    const eye = new THREE.Mesh(
+      new THREE.SphereGeometry(0.048, 8, 8),
+      createGlowMaterial(accentColor, 2.0),
+    );
+    eye.position.z = 0.08;
+    const rotorRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.14, 0.014, 6, 16),
+      createGlowMaterial(PALETTE.yellow, 1.4),
+    );
+    rotorRing.rotation.x = Math.PI * 0.5;
+    rotorRing.position.y = 0.06;
+    drone.add(hull, eye, rotorRing);
+    group.add(drone);
+
+    // Thin welding laser beam (oriented dynamically toward girder corner)
+    const laser = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.01, 0.01, 1, 6),
+      laserMat,
+    );
+    group.add(laser);
+
+    const spark = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), sparkMat);
+    group.add(spark);
+
+    drones.push({
+      mesh: drone,
+      laser,
+      spark,
+      orbitR: Math.max(width, depth) * 0.78 + i * 0.18,
+      speed: (0.75 + i * 0.32) * (i % 2 === 0 ? 1 : -1),
+      offset: phase + i * Math.PI,
+      heightBias: height * (0.65 + i * 0.35),
+    });
+  }
+
+  const up = new THREE.Vector3(0, 1, 0);
+  const targetPt = new THREE.Vector3();
+  const dirVec = new THREE.Vector3();
+  const midPt = new THREE.Vector3();
+
+  function update(elapsed: number) {
+    // Holographic blueprint pulse & occasional fabrication flash
+    const flash = 0.65 + 0.35 * Math.sin(elapsed * 4.2 + phase);
+    holoWireMat.opacity = 0.45 + 0.45 * flash;
+    holoFillMat.opacity = 0.06 + 0.1 * Math.pow(flash, 3);
+
+    for (let i = 0; i < drones.length; i++) {
+      const d = drones[i];
+      const ang = elapsed * d.speed + d.offset;
+      const dx = Math.cos(ang) * d.orbitR;
+      const dz = Math.sin(ang) * d.orbitR;
+      const dy = d.heightBias + Math.sin(elapsed * 2.8 + d.offset) * 0.14;
+      d.mesh.position.set(dx, dy, dz);
+
+      // Aim at nearest upper steel girder corner
+      targetPt.set(
+        dx >= 0 ? hw : -hw,
+        height * (0.45 + 0.35 * Math.sin(elapsed * 1.4 + i)),
+        dz >= 0 ? hd : -hd,
+      );
+      d.mesh.lookAt(
+        group.position.x + targetPt.x,
+        group.position.y + targetPt.y,
+        group.position.z + targetPt.z,
+      );
+
+      // Fire intermittent welding laser bursts
+      const welding = Math.sin(elapsed * 3.1 + d.offset * 1.7) > 0.15;
+      d.laser.visible = welding;
+      d.spark.visible = welding && Math.sin(elapsed * 48 + i * 7) > -0.2;
+
+      if (welding) {
+        dirVec.subVectors(targetPt, d.mesh.position);
+        const len = dirVec.length();
+        midPt.addVectors(d.mesh.position, targetPt).multiplyScalar(0.5);
+        d.laser.position.copy(midPt);
+        d.laser.quaternion.setFromUnitVectors(up, dirVec.normalize());
+        d.laser.scale.set(1, len, 1);
+
+        d.spark.position.copy(targetPt);
+        d.spark.scale.setScalar(0.75 + Math.random() * 0.65);
+      }
+    }
+  }
+
+  return { group, update };
+}

@@ -2,6 +2,8 @@ import {
   BLOG_POSTS,
   CV_CONTENT,
   HOBBIES_LIST,
+  LINKEDIN_URL,
+  SIDE_PROJECTS,
   type SectionId,
 } from '../../data/portfolio';
 import { type InputCategory, SWARM_INPUTS } from '../../data/swarmInputs';
@@ -48,24 +50,29 @@ export function renderDrawerHTML(
       )
       .join('');
 
-    const recentPosts = BLOG_POSTS.slice(0, 2)
-      .map(
-        (p) => `
-        <button type="button" class="mini-article-card" data-open-post="${p.slug}">
-          <div class="mini-article-title">${p.title}</div>
-          <p class="mini-article-excerpt">${p.excerpt}</p>
-          <span class="mini-article-cta font-cond">READ ESSAY →</span>
-        </button>`,
-      )
-      .join('');
+    const sideProjectsHtml = SIDE_PROJECTS.map(
+      (sp) => `
+      <div class="mini-article-card" style="cursor:default">
+        <div class="post-meta font-cond" style="margin-bottom:2px">
+          <span class="post-tag">${sp.tag}</span>
+          <span>${sp.period}</span>
+        </div>
+        <div class="mini-article-title">${sp.title}</div>
+        <p class="mini-article-excerpt">${sp.summary}</p>
+      </div>`,
+    ).join('');
 
     return `
-      <h1 class="drawer-display font-display">${CV_CONTENT.title}</h1>
+      <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <h1 class="drawer-display font-display">${CV_CONTENT.title}</h1>
+        <a href="${LINKEDIN_URL}" target="_blank" rel="noopener noreferrer" class="back-pill font-cond" style="text-decoration:none">in // LINKEDIN PROFILE ↗</a>
+      </div>
       <div class="cv-split">
         <div class="tl-col">${timelineHtml}</div>
         <div class="cv-right">
           <p class="drawer-lead">${CV_CONTENT.lead}</p>
-          <div class="mini-grid">${recentPosts}</div>
+          <div class="post-meta font-cond" style="margin:14px 0 8px">SIDE PROJECTS &amp; EXTRACURRICULARS</div>
+          <div class="mini-grid" style="grid-template-columns:1fr">${sideProjectsHtml}</div>
         </div>
       </div>`;
   }
